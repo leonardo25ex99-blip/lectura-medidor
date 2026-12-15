@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Cobros escolares</title>
+<meta name="claude:search" content="Aplicación para cobrar cuotas escolares de eventos como posada o graduación. Se registran alumnos separados en niños y niñas, con grado, padres y WhatsApp, y se anotan anticipos con su fecha. Muestra saldo, estado de pago, envía comprobantes por WhatsApp y descarga todo en Excel. Parecido a una libreta de cobranza o control de pagos escolar.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#14161a,#eef0f4);--mut:light-dark(#5d6470,#9aa2b0);--line:light-dark(#e3e6eb,#262b34);--card:light-dark(#f6f7f9,#161a21);--boy:#0a5cff;--girl:#e0337a;--ok:#00a05a;--mid:#ffb400;--no:#e6261f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.05;margin:0}
+button,input,select{font:inherit;font-size:16px}
+button{cursor:pointer;min-height:44px;border-radius:12px;border:0;padding:0 16px;font-weight:600;background:var(--card);color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--boy);outline-offset:2px}
+input,select{width:100%;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--bg);color:var(--ink)}
+label{display:block;font-size:14px;font-weight:600;color:var(--mut)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--boy);color:#fff;padding:20px 0 0}
+header .top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header h1{font-size:clamp(30px,6vw,46px);font-weight:800}
+header p{margin:4px 0 0;opacity:.85}
+.save{font-size:13px;background:rgba(255,255,255,.18);padding:4px 10px;border-radius:99px}
+.evs{display:flex;gap:8px;overflow-x:auto;padding:16px 0;scrollbar-width:none}
+.evs button{flex:none;background:rgba(255,255,255,.16);color:#fff;border-radius:99px}
+.evs button.on{background:#fff;color:var(--boy)}
+.evs .add{border:2px dashed rgba(255,255,255,.6);background:none}
+</style>
+<header>
+ <div class="wrap">
+  <div class="top">
+   <div><h1>Cobros escolares</h1><p>Posada, graduación y demás eventos</p></div>
+   <span class="save" id="saveState">Guardado en este teléfono</span>
+  </div>
+  <nav class="evs" id="evs" aria-label="Eventos"></nav>
+ </div>
+</header>
+
+<style>
+.hero{padding:24px 0;border-bottom:1px solid var(--line)}
+.hero h2{font-size:clamp(26px,5vw,40px);font-weight:800}
+.hero .sub{color:var(--mut);margin-top:6px}
+.bar{height:22px;border-radius:99px;background:var(--card);overflow:hidden;display:flex;margin:18px 0 10px}
+.bar i{display:block;height:100%}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:16px}
+.kpi{background:var(--card);border-radius:14px;padding:12px 14px}
+.kpi b{display:block;font-size:26px;font-weight:800;line-height:1.1}
+.kpi span{font-size:13px;color:var(--mut)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--mut)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.evtools{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.evtools button{min-height:36px;font-size:14px}
+</style>
+<section class="hero">
+ <div class="wrap">
+  <h2 id="hTitle">Cargando…</h2>
+  <div class="sub" id="hSub"></div>
+  <div class="bar" id="hBar"></div>
+  <div class="legend"><span><i style="background:var(--ok)"></i>Cobrado</span><span><i style="background:var(--mid)"></i>Por cobrar de quienes ya abonaron</span><span><i style="background:var(--card);outline:1px solid var(--line)"></i>Sin pago</span></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="evtools" id="evtools"></div>
+ </div>
+</section>
+
+<style>
+.tools{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 0}
+.tools .row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:8px}
+.tools .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.primary{background:var(--boy);color:#fff}
+.dark{background:var(--ink);color:var(--bg)}
+@media(max-width:600px){.tools{position:static}.tools .row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tools .row input{grid-column:1/-1}.tools .acts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tools .acts .primary{grid-column:1/-1}}
+</style>
+<section class="tools">
+ <div class="wrap">
+  <div class="row">
+   <input id="q" type="search" placeholder="Buscar alumno o papá/mamá" aria-label="Buscar">
+   <select id="fGrado" aria-label="Filtrar por grado"><option value="">Todos los grados</option></select>
+   <select id="fEstado" aria-label="Filtrar por estado"><option value="">Todos los estados</option><option value="pagado">Pagado</option><option value="anticipo">Con anticipo</option><option value="sin">Sin pago</option></select>
+  </div>
+  <div class="acts">
+   <button class="primary" id="bNew">+ Registrar alumno</button>
+   <button class="dark" id="bXls">Descargar Excel</button>
+   <button id="bCopy">Copiar tabla</button>
+   <button id="bBak">Respaldar</button>
+   <button id="bRes">Restaurar</button>
+   <input type="file" id="fRes" accept="application/json,.json,text/plain" hidden>
+  </div>
+ </div>
+</section>
+
+<style>
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px;padding:24px 0 48px}
+.col h3{font-size:28px;font-weight:800;display:flex;align-items:baseline;gap:10px;padding-bottom:10px;border-bottom:4px solid var(--c)}
+.col h3 small{font-size:15px;font-weight:600;color:var(--mut)}
+.list{display:grid;gap:10px;margin-top:12px}
+.kid{background:var(--card);border-radius:14px;padding:14px;border-left:5px solid var(--c)}
+.kid .h{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.kid .n{font-weight:800;font-size:18px;line-height:1.2}
+.kid .m{font-size:14px;color:var(--mut)}
+.chip{flex:none;font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px;color:#fff}
+.chip.pagado{background:var(--ok)}.chip.anticipo{background:var(--mid);color:#241a00}.chip.sin{background:var(--no)}
+.pbar{height:8px;border-radius:99px;background:var(--line);margin:10px 0 6px;overflow:hidden}
+.pbar i{display:block;height:100%;background:var(--ok)}
+.money{display:flex;justify-content:space-between;font-size:14px;flex-wrap:wrap;gap:4px}
+.kid .a{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.kid .a button,.kid .a a{flex:1;min-height:40px;font-size:14px}
+.wa{display:inline-flex;align-items:center;justify-content:center;background:#1fa855;color:#fff;border-radius:12px;font-weight:600;text-decoration:none;padding:0 12px}
+.abono{background:var(--c);color:#fff}
+.empty{color:var(--mut);padding:24px;text-align:center;border:2px dashed var(--line);border-radius:14px}
+</style>
+<main class="wrap">
+ <div class="cols">
+  <section class="col" style="--c:var(--boy)"><h3>Niños <small id="cB"></small></h3><div class="list" id="lB"></div></section>
+  <section class="col" style="--c:var(--girl)"><h3>Niñas <small id="cG"></small></h3><div class="list" id="lG"></div></section>
+ </div>
+</main>
+
+<style>
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:20;padding:0}
+.dlg.open{display:flex}
+.box{background:var(--bg);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:20px}
+@media(min-width:700px){.dlg{align-items:center;padding:20px}.box{border-radius:20px}}
+.box h3{font-size:24px;font-weight:800;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.grid .full{grid-column:1/-1}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+.seg input{position:absolute;opacity:0;width:1px}
+.seg span{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;border:2px solid var(--line);font-weight:700;color:var(--ink)}
+.seg input:checked+span.b{background:var(--boy);border-color:var(--boy);color:#fff}
+.seg input:checked+span.g{background:var(--girl);border-color:var(--girl);color:#fff}
+.seg input:focus-visible+span{outline:3px solid var(--boy)}
+.foot{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.hist{width:100%;border-collapse:collapse;font-size:15px;margin-top:8px}
+.hist td,.hist th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:left}
+.hist button{min-height:32px;padding:0 10px;font-size:13px}
+.note{font-size:13px;color:var(--mut);margin-top:6px}
+.err{color:var(--no);font-size:14px;margin-top:8px;min-height:1em}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;font-weight:600;z-index:30;display:none;max-width:90vw}
+</style>
+<div class="dlg" id="dlg" role="dialog" aria-modal="true"><div class="box" id="box"></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="xlsx.full.min.js"></script>
+<script>
+{
+const GRADOS=['Maternal','1° Preescolar','2° Preescolar','3° Preescolar','1° Primaria','2° Primaria','3° Primaria','4° Primaria','5° Primaria','6° Primaria','1° Secundaria','2° Secundaria','3° Secundaria'];
+const SUGERIDOS=['Posada','Graduación','Día del Niño','Día de las Madres','Excursión','Kermés'];
+const S={eventos:[],alumnos:[],ev:'all',db:null,local:false};
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const fdate=s=>{if(!s)return'';const[y,m,d]=s.split('-');return d+'/'+m+'/'+y};
+const mx=n=>'$'+Number(n||0).toLocaleString('es-MX',{minimumFractionDigits:0,maximumFractionDigits:2});
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const evOf=a=>S.eventos.find(e=>e.id===a.evento);
+const costo=a=>Number(a.costo ?? evOf(a)?.costo ?? 0);
+const pagado=a=>(a.abonos||[]).reduce((s,x)=>s+Number(x.monto||0),0);
+const estado=a=>{const p=pagado(a),c=costo(a);return c>0&&p>=c?'pagado':p>0?'anticipo':'sin'};
+const ETQ={pagado:'Pagado',anticipo:'Con anticipo',sin:'Sin pago'};
+const gIdx=g=>{const i=GRADOS.indexOf(g);return i<0?99:i};
+function toast(t){const el=$('toast');el.textContent=t;el.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>el.style.display='none',2600)}
+
+$('fGrado').innerHTML+=GRADOS.map(g=>`<option>${esc(g)}</option>`).join('');
+
+/* ---------- guardado (en el teléfono) ---------- */
+const A=window.Android||null;
+const KEY='cobros-escolares';
+function loadLocal(){try{const d=JSON.parse(localStorage.getItem(KEY)||'{}');S.eventos=d.eventos||[];S.alumnos=d.alumnos||[]}catch(e){}}
+function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify({eventos:S.eventos,alumnos:S.alumnos}))}catch(e){toast('No se pudo guardar')}}
+async function put(col,obj){const i=S[col].findIndex(x=>x.id===obj.id);if(i<0)S[col].push(obj);else S[col][i]=obj;saveLocal();render()}
+async function del(col,id){S[col]=S[col].filter(x=>x.id!==id);saveLocal();render()}
+loadLocal();
+async function copiar(t){if(A&&A.copiar){A.copiar(t);return true}try{await navigator.clipboard.writeText(t);return true}catch(e){return false}}
+function b64(buf){const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)}
+window.atras=()=>{if($('dlg').classList.contains('open')){close();return true}return false};
+
+/* ---------- render ---------- */
+function filtered(){
+ const q=$('q').value.trim().toLowerCase(),g=$('fGrado').value,e=$('fEstado').value;
+ return S.alumnos.filter(a=>(S.ev==='all'||a.evento===S.ev)&&(!g||a.grado===g)&&(!e||estado(a)===e)&&(!q||[a.nombre,a.madre,a.padre].join(' ').toLowerCase().includes(q)))
+  .sort((x,y)=>gIdx(x.grado)-gIdx(y.grado)||String(x.nombre).localeCompare(y.nombre,'es'));
+}
+function render(){
+ if(S.ev!=='all'&&!S.eventos.find(e=>e.id===S.ev))S.ev='all';
+ const evs=[...S.eventos].sort((a,b)=>String(a.fecha||'').localeCompare(b.fecha||''));
+ $('evs').innerHTML=`<button data-ev="all" class="${S.ev==='all'?'on':''}">Todos</button>`+evs.map(e=>`<button data-ev="${esc(e.id)}" class="${S.ev===e.id?'on':''}">${esc(e.nombre)}</button>`).join('')+`<button class="add" data-newev>+ Evento</button>`;
+ const ev=S.eventos.find(e=>e.id===S.ev);
+ const base=S.alumnos.filter(a=>S.ev==='all'||a.evento===S.ev);
+ const esp=base.reduce((s,a)=>s+costo(a),0),cob=base.reduce((s,a)=>s+Math.min(pagado(a),costo(a)||pagado(a)),0);
+ const pend=base.filter(a=>estado(a)==='anticipo').reduce((s,a)=>s+Math.max(0,costo(a)-pagado(a)),0);
+ const cnt=k=>base.filter(a=>estado(a)===k).length;
+ $('hTitle').textContent=ev?`${ev.nombre}: ${mx(cob)} de ${mx(esp)}`:S.eventos.length?`Todos los eventos: ${mx(cob)} de ${mx(esp)}`:'Crea tu primer evento';
+ $('hSub').textContent=ev?`Cuota ${mx(ev.costo)} por alumno${ev.fecha?' · Fecha del evento '+fdate(ev.fecha):''}${ev.limite?' · Pagar antes del '+fdate(ev.limite):''}`:S.eventos.length?'Elige un evento arriba para ver su cobranza':'Toca “+ Evento” para empezar (ej. Posada, Graduación)';
+ const pc=v=>esp?(v/esp*100):0;
+ $('hBar').innerHTML=`<i style="width:${pc(cob)}%;background:var(--ok)"></i><i style="width:${pc(pend)}%;background:var(--mid)"></i>`;
+ $('kpis').innerHTML=[[base.filter(a=>a.sexo==='nino').length,'Niños'],[base.filter(a=>a.sexo==='nina').length,'Niñas'],[cnt('pagado'),'Pagaron completo'],[cnt('anticipo'),'Con anticipo'],[cnt('sin'),'Sin pago'],[mx(esp-cob),'Falta por cobrar']].map(([b,s])=>`<div class="kpi"><b>${esc(b)}</b><span>${s}</span></div>`).join('');
+ $('evtools').innerHTML=ev?`<button data-editev="${esc(ev.id)}">Editar evento</button>`:'';
+ const L=filtered();
+ for(const[sx,l,c]of[['nino','lB','cB'],['nina','lG','cG']]){
+  const arr=L.filter(a=>a.sexo===sx);
+  $(c).textContent=arr.length+(arr.length===1?' alumno':' alumnos');
+  $(l).innerHTML=arr.length?arr.map(card).join(''):`<div class="empty">${S.alumnos.length?'Nadie con estos filtros':(sx==='nino'?'Aún no hay niños registrados':'Aún no hay niñas registradas')}</div>`;
+ }
+}
+function waNum(t){let d=String(t||'').replace(/\D/g,'');if(d.length===10)d='52'+d;return d}
+function waMsg(a,ult){
+ const ev=evOf(a),p=pagado(a),c=costo(a),st=estado(a);
+ let m=`Hola${a.madre||a.padre?' '+(a.madre||a.padre):''} 👋\nComprobante de pago — ${ev?ev.nombre:'Evento'}\nAlumno(a): ${a.nombre} (${a.grado}${a.grupo?' '+a.grupo:''})\n`;
+ if(ult)m+=`Abono recibido: ${mx(ult.monto)} el ${fdate(ult.fecha)}\n`;
+ m+=`Total pagado: ${mx(p)} de ${mx(c)}\n`;
+ m+=st==='pagado'?'✅ PAGADO COMPLETO. ¡Gracias!':`Saldo pendiente: ${mx(Math.max(0,c-p))}${ev&&ev.limite?' (fecha límite '+fdate(ev.limite)+')':''}`;
+ return m;
+}
+function waLink(a,ult){const n=waNum(a.whatsapp);return n?`https://wa.me/${n}?text=${encodeURIComponent(waMsg(a,ult))}`:''}
+function card(a){
+ const p=pagado(a),c=costo(a),st=estado(a),ev=evOf(a),ab=a.abonos||[],ult=ab[ab.length-1];
+ const link=waLink(a,ult);
+ return `<article class="kid"><div class="h"><div><div class="n">${esc(a.nombre)}</div><div class="m">${esc(a.grado)}${a.grupo?' “'+esc(a.grupo)+'”':''}${S.ev==='all'&&ev?' · '+esc(ev.nombre):''}</div></div><span class="chip ${st}">${ETQ[st]}</span></div>
+ <div class="m">${esc([a.madre,a.padre].filter(Boolean).join(' y ')||'Sin nombre de padres')}${a.whatsapp?' · '+esc(a.whatsapp):''}</div>
+ <div class="pbar"><i style="width:${c?Math.min(100,p/c*100):0}%"></i></div>
+ <div class="money"><span>Pagado <b>${mx(p)}</b> de ${mx(c)}</span><span>${st==='pagado'?'Sin saldo':'Debe <b>'+mx(Math.max(0,c-p))+'</b>'}</span></div>
+ <div class="m">Inscrito ${fdate(a.inscripcion)}${ult?' · Último abono '+fdate(ult.fecha):''}</div>
+ <div class="a"><button class="abono" data-abonar="${esc(a.id)}">+ Abono</button>${link?`<a class="wa" href="${esc(link)}" target="_blank" rel="noopener">WhatsApp</a>`:''}<button data-ver="${esc(a.id)}">Detalle</button></div></article>`;
+}
+
+/* ---------- diálogos ---------- */
+function open(html){$('box').innerHTML=html;$('dlg').classList.add('open');const f=$('box').querySelector('input:not([type=radio]),select');if(f)f.focus()}
+function close(){$('dlg').classList.remove('open')}
+$('dlg').addEventListener('click',e=>{if(e.target.id==='dlg'||e.target.dataset.close!==undefined)close()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+
+function evForm(ev){
+ ev=ev||{id:'',nombre:'',costo:'',fecha:'',limite:''};
+ open(`<h3>${ev.id?'Editar evento':'Nuevo evento'}</h3><form id="fEv"><div class="grid">
+ <div class="full"><label>Nombre del evento<input name="nombre" required value="${esc(ev.nombre)}" list="sug"></label><datalist id="sug">${SUGERIDOS.map(s=>`<option value="${s} ${new Date().getFullYear()}">`).join('')}</datalist></div>
+ <div class="full"><label>Cuota por alumno ($)<input name="costo" type="number" min="0" step="0.01" inputmode="decimal" required value="${esc(ev.costo)}"></label></div>
+ <div><label>Fecha del evento<input name="fecha" type="date" value="${esc(ev.fecha)}"></label></div>
+ <div><label>Fecha límite de pago<input name="limite" type="date" value="${esc(ev.limite)}"></label></div></div>
+ <div class="foot">${ev.id?`<button type="button" data-delev="${esc(ev.id)}" style="margin-right:auto;color:var(--no)">Eliminar</button>`:''}<button type="button" data-close>Cancelar</button><button class="primary">Guardar</button></div></form>`);
+ $('fEv').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const o={id:ev.id||uid(),nombre:f.get('nombre').trim(),costo:Number(f.get('costo')),fecha:f.get('fecha'),limite:f.get('limite')};put('eventos',o);S.ev=o.id;close();toast('Evento guardado')};
+}
+function kidForm(a){
+ if(!S.eventos.length){toast('Primero crea un evento');evForm();return}
+ a=a||{id:'',nombre:'',sexo:'',grado:'',grupo:'',madre:'',padre:'',whatsapp:'',inscripcion:today(),evento:S.ev!=='all'?S.ev:S.eventos[0].id,abonos:[]};
+ open(`<h3>${a.id?'Editar alumno':'Registrar alumno'}</h3><form id="fK"><div class="grid">
+ <div class="full"><label>Nombre del alumno(a)<input name="nombre" required value="${esc(a.nombre)}" autocomplete="off"></label></div>
+ <div class="full"><label>Es</label><div class="seg"><label><input type="radio" name="sexo" value="nino" required ${a.sexo==='nino'?'checked':''}><span class="b">Niño</span></label><label><input type="radio" name="sexo" value="nina" ${a.sexo==='nina'?'checked':''}><span class="g">Niña</span></label></div></div>
+ <div><label>Grado<select name="grado" required><option value="">Elegir…</option>${GRADOS.map(g=>`<option ${a.grado===g?'selected':''}>${esc(g)}</option>`).join('')}</select></label></div>
+ <div><label>Grupo<input name="grupo" value="${esc(a.grupo)}" placeholder="A, B…"></label></div>
+ <div class="full"><label>Evento<select name="evento" required>${S.eventos.map(e=>`<option value="${esc(e.id)}" ${a.evento===e.id?'selected':''}>${esc(e.nombre)} (${mx(e.costo)})</option>`).join('')}</select></label></div>
+ <div><label>Nombre de la mamá<input name="madre" value="${esc(a.madre)}"></label></div>
+ <div><label>Nombre del papá<input name="padre" value="${esc(a.padre)}"></label></div>
+ <div><label>WhatsApp (10 dígitos)<input name="whatsapp" type="tel" inputmode="tel" value="${esc(a.whatsapp)}" placeholder="81 1234 5678"></label></div>
+ <div><label>Fecha de inscripción<input name="inscripcion" type="date" required value="${esc(a.inscripcion)}"></label></div>
+ ${a.id?'':`<div class="full"><label>Anticipo al inscribirse (opcional)<input name="anticipo" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label></div>`}
+ </div><div class="err" id="kErr"></div>
+ <div class="foot">${a.id?`<button type="button" data-delkid="${esc(a.id)}" style="margin-right:auto;color:var(--no)">Eliminar</button>`:''}<button type="button" data-close>Cancelar</button><button class="primary">Guardar</button></div></form>`);
+ $('fK').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);
+  const w=String(f.get('whatsapp')).replace(/\D/g,'');if(w&&w.length<10){$('kErr').textContent='El WhatsApp debe tener al menos 10 dígitos';return}
+  const o={...a,id:a.id||uid(),nombre:f.get('nombre').trim(),sexo:f.get('sexo'),grado:f.get('grado'),grupo:f.get('grupo').trim(),evento:f.get('evento'),madre:f.get('madre').trim(),padre:f.get('padre').trim(),whatsapp:f.get('whatsapp').trim(),inscripcion:f.get('inscripcion'),abonos:[...(a.abonos||[])]};
+  if(!a.id){const ev=S.eventos.find(x=>x.id===o.evento);o.costo=Number(ev?.costo||0);const an=Number(f.get('anticipo')||0);if(an>0)o.abonos.push({id:uid(),monto:an,fecha:o.inscripcion,nota:'Anticipo de inscripción',reg:new Date().toISOString()})}
+  put('alumnos',o);
+  if(!a.id&&o.abonos.length)recibo(o,o.abonos[0]);else{close();toast(a.id?'Cambios guardados':'Alumno registrado')}
+ };
+}
+function abonoForm(a){
+ const falta=Math.max(0,costo(a)-pagado(a));
+ open(`<h3>Abono de ${esc(a.nombre)}</h3><p class="note">Lleva ${mx(pagado(a))} de ${mx(costo(a))}. Falta ${mx(falta)}.</p><form id="fA"><div class="grid">
+ <div><label>Monto ($)<input name="monto" type="number" min="0.01" step="0.01" inputmode="decimal" required value="${falta||''}"></label></div>
+ <div><label>Fecha del abono<input name="fecha" type="date" required value="${today()}"></label></div>
+ <div class="full"><label>Nota (opcional)<input name="nota" placeholder="Efectivo, transferencia…"></label></div></div>
+ <div class="foot"><button type="button" data-close>Cancelar</button><button class="primary">Registrar abono</button></div></form>`);
+ $('fA').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const ab={id:uid(),monto:Number(f.get('monto')),fecha:f.get('fecha'),nota:f.get('nota').trim(),reg:new Date().toISOString()};
+  const o={...a,abonos:[...(a.abonos||[]),ab]};put('alumnos',o);recibo(o,ab)};
+}
+function recibo(a,ab){
+ const link=waLink(a,ab),st=estado(a);
+ open(`<h3>${st==='pagado'?'¡Pagado completo! ✅':'Abono registrado'}</h3>
+ <p>${esc(a.nombre)} · ${mx(ab.monto)} el ${fdate(ab.fecha)}</p>
+ <pre style="white-space:pre-wrap;background:var(--card);padding:12px;border-radius:12px;font:15px/1.45 Figtree,sans-serif">${esc(waMsg(a,ab))}</pre>
+ ${link?'':'<p class="note">Este alumno no tiene WhatsApp registrado. Puedes copiar el mensaje.</p>'}
+ <div class="foot"><button type="button" id="cpMsg">Copiar mensaje</button><button type="button" data-close>Cerrar</button>${link?`<a class="wa" style="min-height:44px" href="${esc(link)}" target="_blank" rel="noopener">Enviar comprobante por WhatsApp</a>`:''}</div>`);
+ $('cpMsg').onclick=async()=>toast(await copiar(waMsg(a,ab))?'Mensaje copiado':'No se pudo copiar');
+}
+function detalle(a){
+ const ab=a.abonos||[],ev=evOf(a),link=waLink(a,ab[ab.length-1]);
+ open(`<h3>${esc(a.nombre)}</h3>
+ <p class="note">${a.sexo==='nina'?'Niña':'Niño'} · ${esc(a.grado)} ${esc(a.grupo)} · ${esc(ev?.nombre||'')} · Inscrito ${fdate(a.inscripcion)}<br>Mamá: ${esc(a.madre||'—')} · Papá: ${esc(a.padre||'—')} · WhatsApp: ${esc(a.whatsapp||'—')}</p>
+ <p><b>${mx(pagado(a))}</b> pagado de ${mx(costo(a))} · <span class="chip ${estado(a)}">${ETQ[estado(a)]}</span></p>
+ <table class="hist"><thead><tr><th>Fecha</th><th>Monto</th><th>Nota</th><th></th></tr></thead><tbody>
+ ${ab.length?ab.map(x=>`<tr><td>${fdate(x.fecha)}</td><td>${mx(x.monto)}</td><td>${esc(x.nota)}</td><td><button data-delab="${esc(x.id)}" data-kid="${esc(a.id)}">Quitar</button></td></tr>`).join(''):'<tr><td colspan="4">Sin abonos todavía</td></tr>'}
+ </tbody></table>
+ <div class="foot"><button data-editkid="${esc(a.id)}" style="margin-right:auto">Editar datos</button>${link?`<a class="wa" style="min-height:44px" href="${esc(link)}" target="_blank" rel="noopener">WhatsApp</a>`:''}<button class="abono" style="background:var(--boy);color:#fff" data-abonar="${esc(a.id)}">+ Abono</button></div>`);
+}
+function confirmar(txt,fn){
+ open(`<h3>¿Seguro?</h3><p>${esc(txt)}</p><div class="foot"><button data-close>Cancelar</button><button id="okDel" style="background:var(--no);color:#fff">Sí, eliminar</button></div>`);
+ $('okDel').onclick=()=>{fn();close()};
+}
+
+document.addEventListener('click',e=>{
+ const t=e.target.closest('button');if(!t)return;const d=t.dataset;const kid=id=>S.alumnos.find(a=>a.id===id);
+ if(d.ev){S.ev=d.ev;render()}
+ else if(d.newev!==undefined)evForm();
+ else if(d.editev)evForm(S.eventos.find(x=>x.id===d.editev));
+ else if(d.delev){const n=S.alumnos.filter(a=>a.evento===d.delev).length;if(n){toast(`Tiene ${n} alumnos; bórralos o cámbialos de evento primero`);return}confirmar('Se eliminará el evento.',()=>{del('eventos',d.delev);toast('Evento eliminado')})}
+ else if(d.abonar)abonoForm(kid(d.abonar));
+ else if(d.ver)detalle(kid(d.ver));
+ else if(d.editkid)kidForm(kid(d.editkid));
+ else if(d.delkid){const a=kid(d.delkid);confirmar(`Se eliminará a ${a.nombre} y todos sus abonos.`,()=>{del('alumnos',a.id);toast('Alumno eliminado')})}
+ else if(d.delab){const a=kid(d.kid);const x=a.abonos.find(b=>b.id===d.delab);confirmar(`Quitar abono de ${mx(x.monto)} del ${fdate(x.fecha)}.`,()=>{put('alumnos',{...a,abonos:a.abonos.filter(b=>b.id!==d.delab)});toast('Abono quitado')})}
+});
+$('bNew').onclick=()=>kidForm();
+for(const id of['q','fGrado','fEstado'])$(id).addEventListener('input',render);
+
+/* ---------- exportar ---------- */
+function filas(lista){return lista.map(a=>{const ab=a.abonos||[],p=pagado(a),c=costo(a);return{'Nombre':a.nombre,'Sexo':a.sexo==='nina'?'Niña':'Niño','Grado':a.grado,'Grupo':a.grupo||'','Evento':evOf(a)?.nombre||'','Fecha de inscripción':fdate(a.inscripcion),'Mamá':a.madre||'','Papá':a.padre||'','WhatsApp':a.whatsapp||'','Cuota':c,'Pagado':p,'Saldo':Math.max(0,c-p),'Estado':ETQ[estado(a)],'Núm. abonos':ab.length,'Fecha primer anticipo':ab[0]?fdate(ab[0].fecha):'','Fecha último abono':ab.length?fdate(ab[ab.length-1].fecha):''}})}
+function exportList(){return S.alumnos.filter(a=>S.ev==='all'||a.evento===S.ev).sort((x,y)=>gIdx(x.grado)-gIdx(y.grado)||String(x.nombre).localeCompare(y.nombre,'es'))}
+$('bXls').onclick=async()=>{
+ const L=exportList();if(!L.length){toast('No hay alumnos para exportar');return}
+ if(typeof XLSX==='undefined'){toast('El generador de Excel no cargó; usa “Copiar tabla”');return}
+ const wb=XLSX.utils.book_new(),ws=r=>{const s=XLSX.utils.json_to_sheet(r);s['!cols']=Object.keys(r[0]||{a:1}).map(k=>({wch:Math.max(10,k.length+2)}));return s};
+ const sum=(f)=>L.filter(f).reduce((s,a)=>s+pagado(a),0);
+ const res=[['Evento',S.ev==='all'?'Todos':evOf({evento:S.ev})?.nombre||''],['Generado',fdate(today())],[],['','Niños','Niñas','Total'],
+  ['Alumnos',L.filter(a=>a.sexo==='nino').length,L.filter(a=>a.sexo==='nina').length,L.length],
+  ['Pagado completo',...['nino','nina'].map(s=>L.filter(a=>a.sexo===s&&estado(a)==='pagado').length),L.filter(a=>estado(a)==='pagado').length],
+  ['Con anticipo',...['nino','nina'].map(s=>L.filter(a=>a.sexo===s&&estado(a)==='anticipo').length),L.filter(a=>estado(a)==='anticipo').length],
+  ['Sin pago',...['nino','nina'].map(s=>L.filter(a=>a.sexo===s&&estado(a)==='sin').length),L.filter(a=>estado(a)==='sin').length],
+  ['Cobrado ($)',sum(a=>a.sexo==='nino'),sum(a=>a.sexo==='nina'),sum(()=>true)],
+  ['Esperado ($)',...['nino','nina'].map(s=>L.filter(a=>a.sexo===s).reduce((t,a)=>t+costo(a),0)),L.reduce((t,a)=>t+costo(a),0)]];
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(res),'Resumen');
+ const nB=filas(L.filter(a=>a.sexo==='nino')),nG=filas(L.filter(a=>a.sexo==='nina'));
+ if(nB.length)XLSX.utils.book_append_sheet(wb,ws(nB),'Niños');
+ if(nG.length)XLSX.utils.book_append_sheet(wb,ws(nG),'Niñas');
+ const abs=L.flatMap(a=>(a.abonos||[]).map(x=>({'Fecha':fdate(x.fecha),'Alumno':a.nombre,'Sexo':a.sexo==='nina'?'Niña':'Niño','Grado':a.grado,'Evento':evOf(a)?.nombre||'','Monto':Number(x.monto),'Nota':x.nota||''}))).sort((p,q)=>p.Fecha.split('/').reverse().join('').localeCompare(q.Fecha.split('/').reverse().join('')));
+ if(abs.length)XLSX.utils.book_append_sheet(wb,ws(abs),'Abonos');
+ const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+ const nombre=('Cobros '+(S.ev==='all'?'todos':evOf({evento:S.ev})?.nombre||'')+' '+today()).replace(/[^\p{L}\p{N} ._-]/gu,'')+'.xlsx';
+ if(A&&A.guardarArchivo){A.guardarArchivo(b64(buf),nombre,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
+ else toast('Descarga disponible solo en la app');
+};
+$('bCopy').onclick=async()=>{
+ const r=filas(exportList());if(!r.length){toast('No hay alumnos');return}
+ const k=Object.keys(r[0]);const tsv=[k.join('\t'),...r.map(o=>k.map(x=>String(o[x]).replace(/\t|\n/g,' ')).join('\t'))].join('\n');
+ toast(await copiar(tsv)?'Tabla copiada: pégala en Excel o Sheets':'No se pudo copiar');
+};
+
+$('bBak').onclick=()=>{
+ const j=JSON.stringify({app:'cobros-escolares',v:1,fecha:today(),eventos:S.eventos,alumnos:S.alumnos});
+ const n='Respaldo cobros '+today()+'.json';
+ if(A&&A.guardarArchivo)A.guardarArchivo(btoa(unescape(encodeURIComponent(j))),n,'application/json');else toast('Solo en la app');
+};
+$('bRes').onclick=()=>$('fRes').click();
+$('fRes').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const d=JSON.parse(await f.text());if(!Array.isArray(d.alumnos)||!Array.isArray(d.eventos))throw 0;
+  confirmar(`Se reemplazarán los datos actuales por el respaldo del ${fdate(d.fecha)} (${d.alumnos.length} alumnos, ${d.eventos.length} eventos).`,()=>{S.eventos=d.eventos;S.alumnos=d.alumnos;S.ev='all';saveLocal();render();toast('Respaldo restaurado')});
+  $('okDel').textContent='Sí, restaurar';
+ }catch(err){toast('Ese archivo no es un respaldo válido')}
+};
+window.avisar=t=>toast(t);
+render();
+}
+</script>
+</body>
+</html>
