@@ -16,6 +16,7 @@ button{cursor:pointer;min-height:44px;border-radius:12px;border:0;padding:0 16px
 button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--boy);outline-offset:2px}
 input,select{width:100%;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--bg);color:var(--ink)}
 label{display:block;font-size:14px;font-weight:600;color:var(--mut)}
+textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);color:var(--ink);font:14px/1.4 ui-monospace,monospace;margin-top:12px}
 .wrap{max-width:1240px;margin:0 auto;padding:0 16px}
 .primary{background:var(--boy);color:#fff}.dark{background:var(--ink);color:var(--bg)}
 .note{font-size:13px;color:var(--mut);margin-top:6px}
@@ -119,7 +120,7 @@ header .aj{background:rgba(255,255,255,.16);color:#fff;flex:none}
 <section class="mae" id="maeSec" hidden>
  <div class="wrap">
   <div class="hd"><h3>Maestras</h3><button class="primary" id="bImp">Importar archivo de maestra</button></div>
-  <p class="note">Cada maestra toca “Enviar al administrador” y te manda su archivo por WhatsApp. Ábrelo con esta app (o impórtalo aquí) y se actualizan sus datos.</p>
+  <p class="note" id="maeNote"></p>
   <div class="mgrid" id="mgrid"></div>
  </div>
 </section>
@@ -213,6 +214,10 @@ header .aj{background:rgba(255,255,255,.16);color:#fff;flex:none}
 <input type="file" id="fLista" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
 
 <script src="xlsx.full.min.js"></script>
+<script src="firebase-config.js"></script>
+<script src="fb/firebase-app-compat.js"></script>
+<script src="fb/firebase-auth-compat.js"></script>
+<script src="fb/firebase-firestore-compat.js"></script>
 <script>
 {
 const GRADOS=['Maternal','1° Preescolar','2° Preescolar','3° Preescolar','1° Primaria','2° Primaria','3° Primaria','4° Primaria','5° Primaria','6° Primaria','1° Secundaria','2° Secundaria','3° Secundaria'];
@@ -258,7 +263,7 @@ const fname=s=>s.replace(/°/g,'o').replace(/[^\p{L}\p{N} ._-]/gu,'').replace(/\
 /* ---------- guardado ---------- */
 function migrar(a){if(a.tutor===undefined&&(a.madre||a.padre)){a={...a,tutor:[a.madre,a.padre].filter(Boolean).join(' / ')}}if('madre'in a||'padre'in a){a={...a};delete a.madre;delete a.padre}return a}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'{}');S.cfg=d.cfg||null;S.eventos=d.eventos||[];S.alumnos=(d.alumnos||[]).map(migrar);S.maestras=d.maestras||{};S.adminOculto=d.adminOculto||{};S.adminBorrados=d.adminBorrados||{}}catch(e){}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify({v:2,cfg:S.cfg,eventos:S.eventos,alumnos:S.alumnos,maestras:S.maestras,adminOculto:S.adminOculto,adminBorrados:S.adminBorrados}))}catch(e){toast('No se pudo guardar')}}
+function save(){if(S.nube){syncNube();return}try{localStorage.setItem(KEY,JSON.stringify({v:2,cfg:S.cfg,eventos:S.eventos,alumnos:S.alumnos,maestras:S.maestras,adminOculto:S.adminOculto,adminBorrados:S.adminBorrados}))}catch(e){toast('No se pudo guardar')}}
 function put(col,obj){const i=S[col].findIndex(x=>x.id===obj.id);if(i<0)S[col].push(obj);else S[col][i]=obj;save();render()}
 function del(col,id){S[col]=S[col].filter(x=>x.id!==id);save();render()}
 
@@ -268,7 +273,8 @@ function cerrarPantalla(){$('scr').classList.remove('open')}
 function inicio(){
  pantalla(`<h2>¿Quién usará esta app?</h2><p class="note" style="font-size:16px">Elige tu rol. Puedes cambiarlo después en Ajustes.</p>
  <div class="roles"><button class="m" data-rol="maestra"><b>Maestra</b><span>Registro a mis alumnos, sus anticipos y pagos, y le mando mi archivo al administrador.</span></button>
- <button class="a" data-rol="admin"><b>Administrador</b><span>Junto la información de todas las maestras y descargo el Excel general.</span></button></div>`);
+ <button class="a" data-rol="admin"><b>Administrador</b><span>Junto la información de todas las maestras y descargo el Excel general.</span></button></div>
+ <p style="margin-top:20px"><button type="button" data-modo="nube">Mejor usar en línea</button></p>`);
 }
 function formMaestra(m,primera){
  m=m||{nombre:'',grado:'',grupo:''};
@@ -315,6 +321,8 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
  if(t.dataset.rol==='maestra'){if(S.cfg&&S.cfg.maestra&&S.cfg.maestraPin){S.cfg.rol='maestra';pedirPin(()=>{S.unlocked=true;save();render()},'Maestra '+S.cfg.maestra.nombre)}else formMaestra(S.cfg&&S.cfg.maestra,true)}
  else if(t.dataset.rol==='admin')formAdmin();
  else if(t.dataset.volver!==undefined)inicio();
+ else if(t.dataset.modo==='nube'){lsSet(KEYM,'nube');cfgNube()?location.reload():pantallaConfig()}
+ else if(t.dataset.modo==='local'){lsSet(KEYM,'local');location.reload()}
 });
 
 /* ---------- render ---------- */
@@ -374,7 +382,7 @@ function render(){
  const evs=eventosVisibles();if(S.ev!=='all'&&!evs.find(x=>x.k===S.ev))S.ev='all';
  if(S.mae&&!S.maestras[S.mae])S.mae='';
  $('who').textContent=adm?`${S.cfg.adminNombre||''} · ${Object.keys(S.maestras).length} maestras`:maeTxt(me());
- $('rol').textContent=adm?'Administrador':'Maestra';
+ $('rol').textContent=(adm?'Administrador':'Maestra')+(S.nube?' · '+estadoNube():'');
  $('evs').innerHTML=`<button data-ev="all" class="${S.ev==='all'?'on':''}">Todos</button>`+evs.map(x=>`<button data-ev="${esc(x.k)}" class="${S.ev===x.k?'on':''}">${esc(x.nombre)}</button>`).join('')+(adm?'':`<button class="add" data-newev>+ Evento</button>`)+(nArch()?`<button class="add" data-archivo>Archivados (${nArch()})</button>`:'');
  const sel=evs.find(x=>x.k===S.ev);
  const B=base();
@@ -382,9 +390,9 @@ function render(){
  const pend=B.filter(a=>estado(a)==='anticipo').reduce((s,a)=>s+Math.max(0,costo(a)-pagado(a)),0);
  const cnt=k=>B.filter(a=>estado(a)===k).length;
  const nm=S.mae?' · '+S.maestras[S.mae].nombre:'';
- $('hTitle').textContent=!S.eventos.length?(adm?'Aún no hay información':'Crea tu primer evento'):`${sel?sel.nombre:'Todos los eventos'}${nm}: ${mx(cob)} de ${mx(esp)}`;
+ $('hTitle').textContent=!S.eventos.length?(adm?(S.nube?'Crea los grupos de tus maestras':'Aún no hay información'):'Crea tu primer evento'):`${sel?sel.nombre:'Todos los eventos'}${nm}: ${mx(cob)} de ${mx(esp)}`;
  let sub='';
- if(!S.eventos.length)sub=adm?'Importa el archivo que te manda cada maestra':'Toca “+ Evento” para elegir el tipo de evento (Posada, Graduación…) y su cuota';
+ if(!S.eventos.length)sub=adm?(S.nube?'Toca “Grupos y códigos” para dar de alta a cada maestra':'Importa el archivo que te manda cada maestra'):'Toca “+ Evento” para elegir el tipo de evento (Posada, Graduación…) y su cuota';
  else if(sel){const L=sel.lista.filter(e=>!S.mae||e.maestraId===S.mae);const c=new Set(L.map(e=>cuota(e,'nino')+'|'+cuota(e,'nina')));
   if(c.size===1){const e=L[0];sub=`Cuota niña ${mx(cuota(e,'nina'))} · niño ${mx(cuota(e,'nino'))}`+(e.fecha?` · Evento ${fdate(e.fecha)}`:'')+(e.limite?` · Pagar antes del ${fdate(e.limite)}`:'')}
   else sub='Las cuotas cambian según el grupo';}
@@ -395,9 +403,9 @@ function render(){
  $('kpis').innerHTML=[[B.filter(a=>a.sexo==='nina').length,'Niñas'],[B.filter(a=>a.sexo==='nino').length,'Niños'],[cnt('pagado'),'Pagaron completo'],[cnt('anticipo'),'Con anticipo'],[cnt('sin'),'Sin pago'],[mx(esp-cob),'Falta por cobrar']].map(([b,s])=>`<div class="kpi"><b>${esc(b)}</b><span>${s}</span></div>`).join('');
  const mine=sel&&!adm?sel.lista[0]:null;
  $('evtools').innerHTML=(mine?`<button data-editev="${esc(mine.id)}">Editar evento y cuotas</button>`:'')+(sel?`<button data-archev="${esc(sel.k)}" style="color:var(--no)">Borrar evento</button>`:'')+(S.eventos.length?`<button data-gestev>Administrar eventos</button><button data-archivo>Archivados (${nArch()})</button>`:'');
- $('sendBox').innerHTML=adm?'':`<div class="send"><div><b>Enviar al administrador</b><span class="note">${S.cfg.enviado?'Último envío: '+fdt(S.cfg.enviado):'Aún no lo has enviado'}</span></div><button id="bSend">Enviar archivo</button></div>`;
+ $('sendBox').innerHTML=adm||S.nube?'':`<div class="send"><div><b>Enviar al administrador</b><span class="note">${S.cfg.enviado?'Último envío: '+fdt(S.cfg.enviado):'Aún no lo has enviado'}</span></div><button id="bSend">Enviar archivo</button></div>`;
  // maestras (admin)
- $('maeSec').hidden=!adm;$('fMae').hidden=!adm;$('fGrado').hidden=!adm;
+ $('maeSec').hidden=!adm;$('bImp').textContent=S.nube?'Grupos y códigos':'Importar archivo de maestra';$('maeNote').textContent=S.nube?'Crea un grupo por maestra y mándale su código. Lo que registren aparece aquí al momento.':'Cada maestra toca “Enviar al administrador” y te manda su archivo por WhatsApp. Ábrelo con esta app (o impórtalo aquí) y se actualizan sus datos.';$('fMae').hidden=!adm;$('fGrado').hidden=!adm;
  renderGastos(B);
  $('bNew').hidden=adm;$('bLista').hidden=adm;
  if(adm){
@@ -566,6 +574,7 @@ function confirmar(txt,fn,ok){
 }
 function ajustes(){
  const adm=isAdm();
+ if(S.nube){ajustesNube();return}
  open(`<h3>Ajustes</h3>
  <div style="display:grid;gap:10px">
  ${adm?'':'<button data-perfil>Cambiar mis datos (nombre, grado, grupo)</button>'}
@@ -575,6 +584,7 @@ function ajustes(){
  <button data-bak>Respaldar todo (archivo)</button>
  <button data-res>Restaurar respaldo</button>
  <button data-cambiarol>Cambiar de rol</button>
+ <button data-modo="nube">Pasar a modo en línea</button>
  </div><p class="note">El respaldo guarda todo lo de este teléfono. Guárdalo en Drive o mándatelo por WhatsApp.</p>
  <div class="foot"><button data-close>Cerrar</button></div>`);
 }
@@ -590,13 +600,13 @@ function archivar(k){
  const L=eventosDeClave(k);if(!L.length)return;const ids=new Set(L.map(e=>e.id));const n=S.alumnos.filter(a=>ids.has(a.evento)&&(isAdm()||a.maestraId===me().id)).length;
  confirmar(`“${L[0].nombre}” se moverá a Archivados con sus ${pl(n,'alumno','alumnos')} y abonos. Desde ahí lo puedes restaurar o borrar definitivamente.`,()=>{
   const f=new Date().toISOString();
-  if(isAdm())S.adminOculto[k]=f;else S.eventos=S.eventos.map(e=>ids.has(e.id)?{...e,archivado:f}:e);
+  if(isAdm()&&!S.nube)S.adminOculto[k]=f;else S.eventos=S.eventos.map(e=>ids.has(e.id)?{...e,archivado:f}:e);
   S.ev='all';save();render();toast('Evento enviado a Archivados')},'Sí, borrar');
  $('okDel').style.background='var(--ink)';$('okDel').style.color='var(--bg)';
 }
 function restaurar(k){
- if(isAdm()){delete S.adminOculto[k];if(eventosDeClave(k).some(e=>e.archivado)){toast('La maestra lo archivó: ella debe restaurarlo y reenviarte su archivo')}}
- else S.eventos=S.eventos.map(e=>evKey(e)===k&&e.maestraId===me().id?(({archivado,...r})=>r)(e):e);
+ if(isAdm()&&!S.nube){delete S.adminOculto[k];if(eventosDeClave(k).some(e=>e.archivado)){toast('La maestra lo archivó: ella debe restaurarlo y reenviarte su archivo')}}
+ else S.eventos=S.eventos.map(e=>evKey(e)===k&&(isAdm()||e.maestraId===me().id)?(({archivado,...r})=>r)(e):e);
  S.verArch=false;S.ev=k;save();close();render();toast('Evento restaurado');
 }
 function borrarDef(k){
@@ -623,7 +633,7 @@ function verArchivados(){
  <h4 style="margin:18px 0 8px;font-size:18px">Alumnos</h4>
  ${AL.length?AL.map(a=>`<div style="background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:8px;border-left:5px solid ${a.sexo==='nina'?'var(--girl)':'var(--boy)'}"><b>${esc(a.nombre)}</b><div class="note" style="margin:2px 0 8px">${esc(evOf(a)?.nombre||'')} · Pagado ${mx(pagado(a))} · Borrado ${esc(fdt(a.archivado))}</div>
  ${isAdm()?'':`<div style="display:flex;gap:8px;flex-wrap:wrap"><button data-restal="${esc(a.id)}" class="primary">Restaurar</button><button data-bordefal="${esc(a.id)}" style="color:var(--no);margin-left:auto">Borrar definitivamente</button></div>`}</div>`).join(''):'<p class="note">No hay alumnos archivados.</p>'}
- ${isAdm()?'<p class="note">Archivar o borrar aquí solo afecta este teléfono. Un evento que borres ya no se vuelve a importar de las maestras.</p>':'<p class="note">Los eventos archivados también se archivan para el administrador la próxima vez que le envíes tu archivo.</p>'}
+ ${S.nube?'':isAdm()?'<p class="note">Archivar o borrar aquí solo afecta este teléfono. Un evento que borres ya no se vuelve a importar de las maestras.</p>':'<p class="note">Los eventos archivados también se archivan para el administrador la próxima vez que le envíes tu archivo.</p>'}
  <div class="foot"><button data-close>Cerrar</button></div>`);
 }
 
@@ -660,7 +670,7 @@ function mezclar(d){
  S.maestras[m.id]={nombre:m.nombre,grado:m.grado,grupo:m.grupo,enviado:d.enviado,recibido:new Date().toISOString()};
  save();render();toast(`${m.nombre} (${m.grado} ${m.grupo}): ${d.alumnos.length} alumnos actualizados`);
 }
-window.recibirArchivo=txt=>{if(!tieneRol()){toast('Primero elige tu rol');return}if(isAdm()&&!S.unlocked){pedirPin(()=>{S.unlocked=true;render();importarTexto(txt)});return}importarTexto(txt)};
+window.recibirArchivo=txt=>{if(S.nube){toast('En modo en línea no hace falta importar archivos');return}if(!tieneRol()){toast('Primero elige tu rol');return}if(isAdm()&&!S.unlocked){pedirPin(()=>{S.unlocked=true;render();importarTexto(txt)});return}importarTexto(txt)};
 $('fFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)importarTexto(await f.text())};
 window.avisar=t=>toast(t);
 
@@ -698,7 +708,7 @@ document.addEventListener('click',e=>{
 $('bAj').onclick=ajustes;
 $('bGasto').onclick=()=>gastoForm();
 $('bNew').onclick=()=>kidForm();
-$('bImp').onclick=()=>$('fFile').click();
+$('bImp').onclick=()=>S.nube?gruposDlg():$('fFile').click();
 document.addEventListener('click',e=>{if(e.target.id==='bSend')enviar()});
 $('fMae').addEventListener('input',e=>{S.mae=e.target.value;render()});
 for(const id of['q','fGrado','fEstado'])$(id).addEventListener('input',render);
@@ -816,10 +826,200 @@ $('bCopy').onclick=async()=>{
  toast(await copiar(tsv)?'Tabla copiada: pégala en Excel o Sheets':'No se pudo copiar');
 };
 
+/* ---------- modo en línea (Firebase) ---------- */
+const KEYN='cobros-nube',KEYM='cobros-modo';
+const N={db:null,auth:null,user:null,perfil:null,unsubs:[],R:{eventos:{},gastos:{},alumnos:{},abonos:{}},S0:null,meta:{},grupos:{},usuarios:{},t:0};
+function lsGet(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function cfgNube(){return lsGet(KEYN,{}).config||window.FIREBASE_CONFIG||null}
+function parseConfig(txt){
+ txt=String(txt||'').trim();
+ const m=txt.match(/COBROS1:([A-Za-z0-9+/=]+)/);if(m){try{return JSON.parse(decodeURIComponent(escape(atob(m[1]))))}catch(e){return null}}
+ const o={};for(const r of txt.matchAll(/["']?(\w+)["']?\s*:\s*["']([^"']+)["']/g))o[r[1]]=r[2];
+ return o.apiKey&&o.projectId&&o.appId?{apiKey:o.apiKey,authDomain:o.authDomain||o.projectId+'.firebaseapp.com',projectId:o.projectId,storageBucket:o.storageBucket||'',messagingSenderId:o.messagingSenderId||'',appId:o.appId}:null;
+}
+const codigoEscuela=()=>'COBROS1:'+btoa(unescape(encodeURIComponent(JSON.stringify(cfgNube()))));
+const st=v=>v&&typeof v==='object'?(Array.isArray(v)?'['+v.map(st).join(',')+']':'{'+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+':'+st(v[k])).join(',')+'}'):JSON.stringify(v);
+function errAuth(e){const c=(e&&e.code||'').replace(/^firestore\//,'');return({'auth/invalid-email':'Correo no válido','auth/user-not-found':'No hay cuenta con ese correo','auth/wrong-password':'Contraseña incorrecta','auth/invalid-credential':'Correo o contraseña incorrectos','auth/invalid-login-credentials':'Correo o contraseña incorrectos','auth/email-already-in-use':'Ese correo ya tiene cuenta: toca “Entrar”','auth/weak-password':'La contraseña debe tener al menos 6 caracteres','auth/network-request-failed':'Sin internet. Conéctate para entrar.','auth/too-many-requests':'Demasiados intentos. Espera un momento.','auth/operation-not-allowed':'Falta activar “Correo electrónico/contraseña” en Firebase › Authentication.','auth/api-key-not-valid.-please-pass-a-valid-api-key.':'La configuración de Firebase no es válida.','permission-denied':'Sin permiso. Revisa las reglas de Firestore.','unavailable':'Sin conexión con el servidor.'})[c]||(e&&e.message)||'Error'}
+function errNube(e){console.log(e);toast(errAuth(e))}
+function elegirModo(){
+ pantalla(`<h2>Cobros escolares</h2><p class="note" style="font-size:16px">¿Cómo la vas a usar?</p>
+ <div class="roles"><button class="m" data-modo="nube"><b>En línea (recomendado)</b><span>Varias personas registran pagos del mismo grupo y el administrador ve todo al momento. Cada quien entra con su correo.</span></button>
+ <button class="a" data-modo="local"><b>Sin internet</b><span>Todo se guarda solo en este teléfono y se comparte con archivos por WhatsApp.</span></button></div>`);
+}
+function pantallaConfig(msg){
+ pantalla(`<h3 style="font-size:28px;font-weight:800">Conectar a la escuela</h3>
+ <p class="note" style="font-size:15px">Pega el <b>código de escuela</b> que te mandó el administrador (empieza con COBROS1).<br>Si tú eres el administrador, pega el bloque <b>firebaseConfig</b> de tu proyecto de Firebase.</p>
+ <form id="fCfg"><textarea name="t" rows="8" required placeholder="COBROS1:…"></textarea><div class="err" id="cfgErr">${esc(msg||'')}</div>
+ <div class="foot"><button type="button" data-modo="local" style="margin-right:auto">Usar sin internet</button><button class="primary">Conectar</button></div></form>`);
+ $('fCfg').onsubmit=e=>{e.preventDefault();const c=parseConfig(new FormData(e.target).get('t'));
+  if(!c){$('cfgErr').textContent='No reconozco ese código. Pégalo completo.';return}
+  lsSet(KEYN,{...lsGet(KEYN,{}),config:c});lsSet(KEYM,'nube');location.reload()};
+}
+function iniciarNube(){
+ lsSet(KEYM,'nube');
+ if(typeof firebase==='undefined'){pantallaConfig('No se pudo cargar Firebase');return}
+ pantalla('<h2>Conectando…</h2><p class="note">Un momento.</p>');
+ try{firebase.initializeApp(cfgNube())}catch(e){if(!/already|duplicate/i.test(e.message)){pantallaConfig('Configuración no válida: '+e.message);return}}
+ N.auth=firebase.auth();N.db=firebase.firestore();
+ try{N.db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
+ N.auth.onAuthStateChanged(u=>{N.user=u;if(u)cargarPerfil();else{pararNube();S.nube=null;S.cfg=null;login()}});
+}
+function login(msg){
+ pantalla(`<h2>Entrar</h2><p class="note" style="font-size:16px">${esc(msg||'Usa tu correo y contraseña. Si es tu primera vez, escribe los dos y toca “Crear cuenta”.')}</p>
+ <form id="fLog"><div class="grid" style="margin-top:14px">
+ <div class="full"><label>Correo<input name="email" type="email" required autocomplete="email"></label></div>
+ <div class="full"><label>Contraseña (mínimo 6)<input name="pass" type="password" required minlength="6" autocomplete="current-password"></label></div></div>
+ <div class="err" id="logErr"></div>
+ <div class="foot"><button type="button" id="lNew">Crear cuenta</button><button class="primary">Entrar</button></div>
+ <div class="foot" style="justify-content:flex-start"><button type="button" id="lOlv">Olvidé mi contraseña</button><button type="button" id="lCfg">Cambiar escuela</button><button type="button" data-modo="local">Usar sin internet</button></div></form>`);
+ const fd=()=>new FormData($('fLog')),er=e=>{$('logErr').textContent=errAuth(e)};
+ $('fLog').onsubmit=e=>{e.preventDefault();$('logErr').textContent='Entrando…';N.auth.signInWithEmailAndPassword(fd().get('email').trim(),fd().get('pass')).catch(er)};
+ $('lNew').onclick=()=>{if(!$('fLog').reportValidity())return;$('logErr').textContent='Creando cuenta…';N.auth.createUserWithEmailAndPassword(fd().get('email').trim(),fd().get('pass')).catch(er)};
+ $('lOlv').onclick=()=>{const em=fd().get('email').trim();if(!em){$('logErr').textContent='Escribe tu correo primero';return}N.auth.sendPasswordResetEmail(em).then(()=>{$('logErr').textContent='Te mandamos un correo para cambiar la contraseña'}).catch(er)};
+ $('lCfg').onclick=()=>pantallaConfig();
+}
+async function cargarPerfil(){
+ pantalla('<h2>Conectando…</h2><p class="note">Un momento.</p>');
+ try{const ps=await N.db.doc('usuarios/'+N.user.uid).get();if(!ps.exists){registro();return}N.perfil=ps.data();arrancarNube()}
+ catch(e){pantalla(`<h2>No se pudo conectar</h2><p class="err">${esc(errAuth(e))}</p><div class="foot"><button id="rOut">Cerrar sesión</button><button id="rRe" class="primary">Reintentar</button></div>`);$('rRe').onclick=cargarPerfil;$('rOut').onclick=()=>N.auth.signOut()}
+}
+async function registro(){
+ let hay=true;try{hay=(await N.db.doc('config/escuela').get()).exists}catch(e){}
+ pantalla(`<h3 style="font-size:28px;font-weight:800">Completa tu registro</h3><p class="note">${esc(N.user.email)}</p>
+ <form id="fReg"><div class="grid" style="margin-top:14px">
+ <div class="full"><label>Tu nombre<input name="nombre" required autocomplete="name"></label></div>
+ <div class="full"><label>Código del grupo<input name="codigo" autocapitalize="characters" autocomplete="off" placeholder="Te lo da el administrador" style="text-transform:uppercase;letter-spacing:4px;font-weight:700"></label></div></div>
+ ${hay?'':'<p class="note">Todavía no hay escuela en este proyecto. Si tú eres el administrador, toca “Soy el administrador”.</p>'}
+ <div class="err" id="regErr"></div>
+ <div class="foot"><button type="button" id="rOut" style="margin-right:auto">Salir</button>${hay?'':'<button type="button" id="rAdm">Soy el administrador</button>'}<button class="primary">Unirme al grupo</button></div></form>`);
+ const er=e=>{$('regErr').textContent=typeof e==='string'?e:errAuth(e)};
+ $('rOut').onclick=()=>N.auth.signOut();
+ $('fReg').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),nombre=f.get('nombre').trim(),cod=String(f.get('codigo')).trim().toUpperCase().replace(/\s/g,'');
+  if(!cod){er('Escribe el código del grupo');return}
+  try{const g=await N.db.doc('grupos/'+cod).get();if(!g.exists){er('No existe un grupo con ese código');return}
+   const p={nombre,email:N.user.email,rol:'maestra',grupoId:cod,creado:new Date().toISOString()};await N.db.doc('usuarios/'+N.user.uid).set(p);N.perfil=p;arrancarNube();toast('Bienvenida al grupo '+g.data().grado+' '+g.data().grupo)}catch(x){er(x)}};
+ if(!hay)$('rAdm').onclick=async()=>{const nombre=$('fReg').querySelector('[name=nombre]').value.trim();if(!nombre){er('Escribe tu nombre');return}
+  try{await N.db.doc('config/escuela').set({admins:[N.user.uid],creado:new Date().toISOString()});
+   const p={nombre,email:N.user.email,rol:'admin',creado:new Date().toISOString()};await N.db.doc('usuarios/'+N.user.uid).set(p);N.perfil=p;arrancarNube();toast('Escuela creada. Ahora da de alta los grupos.')}catch(x){er(x)}};
+}
+function pararNube(){N.unsubs.forEach(u=>{try{u()}catch(e){}});N.unsubs=[]}
+function arrancarNube(){
+ const p=N.perfil;pararNube();
+ S.nube=true;S.unlocked=true;S.adminOculto={};S.adminBorrados={};S.eventos=[];S.alumnos=[];S.maestras={};S.ev='all';S.mae='';
+ N.R={eventos:{},gastos:{},alumnos:{},abonos:{}};N.meta={};N.grupos={};N.S0=serial();
+ S.cfg=p.rol==='admin'?{rol:'admin',adminNombre:p.nombre}:{rol:'maestra',maestra:{id:p.grupoId,nombre:'',grado:'',grupo:''}};
+ cerrarPantalla();
+ const q=c=>p.rol==='admin'?N.db.collection(c):N.db.collection(c).where('grupoId','==',p.grupoId);
+ for(const c of['eventos','gastos','alumnos','abonos'])N.unsubs.push(q(c).onSnapshot({includeMetadataChanges:true},snap=>{const o={};snap.docs.forEach(d=>{o[d.id]=d.data()});N.R[c]=o;N.meta[c]=snap.metadata;programar()},errNube));
+ if(p.rol==='admin'){
+  N.unsubs.push(N.db.collection('grupos').onSnapshot(sn=>{N.grupos={};sn.docs.forEach(d=>{N.grupos[d.id]=d.data()});programar()},errNube));
+  N.unsubs.push(N.db.collection('usuarios').onSnapshot(sn=>{N.usuarios={};sn.docs.forEach(d=>{N.usuarios[d.id]=d.data()})},()=>{}));
+ }else N.unsubs.push(N.db.doc('grupos/'+p.grupoId).onSnapshot(d=>{N.grupos={[p.grupoId]:d.exists?d.data():null};if(!d.exists&&!d.metadata.fromCache)toast('Tu grupo ya no existe. Pide un código nuevo.');programar()},errNube));
+ render();
+}
+function programar(){clearTimeout(N.t);N.t=setTimeout(reconstruir,40)}
+function reconstruir(){
+ const R=N.R,sin=({grupoId,eventoId,alumnoId,...r})=>r;
+ const gas={},abs={};
+ for(const[id,g]of Object.entries(R.gastos))(gas[g.eventoId]=gas[g.eventoId]||[]).push({...sin(g),id});
+ for(const[id,x]of Object.entries(R.abonos))(abs[x.alumnoId]=abs[x.alumnoId]||[]).push({...sin(x),id});
+ const oa=(a,b)=>String(a.reg||a.fecha||'').localeCompare(String(b.reg||b.fecha||''));
+ S.eventos=Object.entries(R.eventos).map(([id,e])=>({...sin(e),id,gastos:(gas[id]||[]).sort(oa)}));
+ S.alumnos=Object.entries(R.alumnos).map(([id,a])=>({...sin(a),id,abonos:(abs[id]||[]).sort(oa)}));
+ S.maestras={};for(const[id,g]of Object.entries(N.grupos))if(g)S.maestras[id]={nombre:g.nombre,grado:g.grado,grupo:g.grupo};
+ if(!isAdm()){const g=N.grupos[N.perfil.grupoId];if(g)S.cfg.maestra={id:N.perfil.grupoId,nombre:g.nombre,grado:g.grado,grupo:g.grupo}}
+ N.S0=serial();render();
+}
+function serial(){
+ const o={eventos:{},gastos:{},alumnos:{},abonos:{}};
+ for(const e of S.eventos){const{gastos,id,...r}=e;o.eventos[id]={...r,grupoId:e.maestraId};for(const g of gastos||[]){const{id:gid,_ev,...gr}=g;o.gastos[gid]={...gr,eventoId:id,grupoId:e.maestraId}}}
+ for(const a of S.alumnos){const{abonos,id,...r}=a;o.alumnos[id]={...r,grupoId:a.maestraId};for(const x of abonos||[]){const{id:xid,...xr}=x;o.abonos[xid]={...xr,alumnoId:id,grupoId:a.maestraId}}}
+ return o;
+}
+function syncNube(){
+ if(!N.db||!N.S0)return;
+ const A=serial(),B=N.S0,ops=[];
+ for(const c of['eventos','gastos','alumnos','abonos']){
+  for(const id in A[c])if(!B[c][id]||st(A[c][id])!==st(B[c][id]))ops.push(['set',c,id,JSON.parse(JSON.stringify(A[c][id]))]);
+  for(const id in B[c])if(!A[c][id])ops.push(['del',c,id]);
+ }
+ if(!isAdm()){const g=N.grupos[N.perfil.grupoId],m=me();if(g&&(g.nombre!==m.nombre||g.grado!==m.grado||g.grupo!==m.grupo)){ops.push(['upd','grupos',m.id,{nombre:m.nombre,grado:m.grado,grupo:m.grupo}]);N.grupos[m.id]={...g,nombre:m.nombre,grado:m.grado,grupo:m.grupo}}}
+ N.S0=A;
+ for(let i=0;i<ops.length;i+=400){const b=N.db.batch();for(const[t,c,id,d]of ops.slice(i,i+400)){const r=N.db.collection(c).doc(id);if(t==='set')b.set(r,d);else if(t==='upd')b.update(r,d);else b.delete(r)}b.commit().catch(errNube)}
+}
+function estadoNube(){
+ const M=Object.values(N.meta);if(M.length<4)return'Cargando…';
+ if(M.some(m=>m.hasPendingWrites))return navigator.onLine===false?'Sin internet: se guardará al conectar':'Guardando…';
+ if(M.some(m=>m.fromCache))return'Sin internet';
+ return'En línea ✓';
+}
+window.addEventListener('online',()=>S.nube&&render());window.addEventListener('offline',()=>S.nube&&render());
+function genCodigo(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let c='';const r=crypto.getRandomValues(new Uint32Array(6));for(const n of r)c+=A[n%A.length];return c}
+function msgInvita(id,g){return `Hola ${g.nombre} 👋\nPara registrar los pagos de ${g.grado} ${g.grupo} en la app Cobros Escolares:\n1. Instala la app y elige “En línea”.${window.FIREBASE_CONFIG?'':'\n2. Pega este código de escuela:\n'+codigoEscuela()}\n${window.FIREBASE_CONFIG?'2':'3'}. Crea tu cuenta con tu correo y una contraseña.\n${window.FIREBASE_CONFIG?'3':'4'}. Escribe el código de tu grupo: ${id}\nQuien te ayude a cobrar puede usar el mismo código.`}
+function gruposDlg(){
+ const G=Object.entries(N.grupos).filter(([,g])=>g).sort((a,b)=>gIdx(a[1].grado)-gIdx(b[1].grado)||String(a[1].grupo).localeCompare(b[1].grupo));
+ const mie=id=>Object.values(N.usuarios).filter(u=>u.grupoId===id);
+ open(`<h3>Grupos y códigos</h3><p class="note">Cada maestra, y quien le ayude, crea su cuenta en la app y escribe el código de su grupo. Varias personas pueden usar el mismo código.</p>
+ ${G.length?G.map(([id,g])=>{const M=mie(id);return `<div style="background:var(--card);border-radius:14px;padding:14px;margin-top:10px"><b style="font-size:18px">${esc(g.nombre)}</b> <span class="note">${esc(g.grado)} ${esc(g.grupo)}</span>
+  <div style="margin:6px 0">Código: <b style="font-size:24px;letter-spacing:4px">${esc(id)}</b></div>
+  <div class="note" style="margin:0 0 10px">${M.length?pl(M.length,'persona','personas')+': '+esc(M.map(u=>u.nombre||u.email).join(', ')):'Nadie se ha unido todavía'}</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="wa" href="https://wa.me/?text=${encodeURIComponent(msgInvita(id,g))}" target="_blank" rel="noopener">Mandar por WhatsApp</a><button data-cpcod="${esc(id)}">Copiar</button><button data-edgr="${esc(id)}">Editar</button><button data-delgr="${esc(id)}" style="color:var(--no)">Borrar</button></div></div>`}).join(''):'<div class="empty" style="margin-top:12px">Crea un grupo por cada maestra</div>'}
+ <div class="foot"><button data-close>Cerrar</button><button class="primary" data-newgr>+ Grupo</button></div>`);
+}
+function grupoForm(id){
+ const g=id?N.grupos[id]:{nombre:'',grado:'',grupo:''};
+ open(`<h3>${id?'Editar grupo':'Nuevo grupo'}</h3><form id="fGr"><div class="grid">
+ <div class="full"><label>Nombre de la maestra<input name="nombre" required value="${esc(g.nombre)}"></label></div>
+ <div><label>Grado<select name="grado" required><option value="">Elegir…</option>${GRADOS.map(x=>`<option ${g.grado===x?'selected':''}>${esc(x)}</option>`).join('')}</select></label></div>
+ <div><label>Grupo<input name="grupo" required value="${esc(g.grupo)}" placeholder="A, B…"></label></div></div>
+ <div class="foot"><button type="button" data-grupos>Cancelar</button><button class="primary">Guardar</button></div></form>`);
+ $('fGr').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),d={nombre:f.get('nombre').trim(),grado:f.get('grado'),grupo:f.get('grupo').trim().toUpperCase()};
+  const nid=id||genCodigo();N.grupos[nid]={...(N.grupos[nid]||{}),...d};
+  (id?N.db.doc('grupos/'+id).update(d):N.db.doc('grupos/'+nid).set({...d,creado:new Date().toISOString()})).catch(errNube);
+  if(id){S.alumnos=S.alumnos.map(a=>a.maestraId===id?{...a,grado:d.grado,grupo:d.grupo}:a);save()}
+  gruposDlg();toast(id?'Grupo actualizado':'Grupo creado. Manda el código a la maestra.')};
+}
+function ajustesNube(){
+ const adm=isAdm(),loc=lsGet(KEY,{}),hayLocal=!adm&&(loc.alumnos||[]).length&&!lsGet(KEYN,{}).subido;
+ open(`<h3>Ajustes</h3><p class="note">Sesión: ${esc(N.user&&N.user.email||'')} · ${esc(N.perfil&&N.perfil.nombre||'')}</p>
+ <div style="display:grid;gap:10px;margin-top:10px">
+ ${adm?'<button data-grupos>Grupos y códigos</button><button data-cpesc>Copiar código de escuela</button>':'<button data-perfil>Datos de mi grupo (maestra, grado, grupo)</button>'}
+ <button data-gestev>Administrar eventos</button>
+ <button data-archivo>Archivados (${nArch()})</button>
+ ${hayLocal?`<button data-subir>Subir ${pl(loc.alumnos.length,'alumno','alumnos')} que tenía en este teléfono</button>`:''}
+ <button data-bak>Descargar respaldo (archivo)</button>
+ <button data-salir style="color:var(--no)">Cerrar sesión</button>
+ </div><p class="note">Puedes entrar con la misma cuenta en otro teléfono y verás lo mismo.</p>
+ <div class="foot"><button data-close>Cerrar</button></div>`);
+}
+function subirLocal(){
+ const d=lsGet(KEY,{}),m=me(),ya=new Set(S.alumnos.map(a=>a.id));
+ const ev=(d.eventos||[]).filter(e=>!S.eventos.some(x=>x.id===e.id)).map(e=>({...e,maestraId:m.id}));
+ const al=(d.alumnos||[]).filter(a=>!ya.has(a.id)).map(a=>({...migrar(a),maestraId:m.id,grado:m.grado,grupo:m.grupo}));
+ confirmar(`Se subirán ${pl(ev.length,'evento','eventos')} y ${pl(al.length,'alumno','alumnos')} con sus abonos y gastos a tu grupo ${m.grado} ${m.grupo}.`,()=>{
+  S.eventos.push(...ev);S.alumnos.push(...al);save();render();lsSet(KEYN,{...lsGet(KEYN,{}),subido:true});toast('Datos subidos')},'Sí, subir');
+ $('okDel').style.background='var(--boy)';
+}
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t||!S.nube)return;const d=t.dataset;
+ if(d.grupos!==undefined)gruposDlg();
+ else if(d.newgr!==undefined)grupoForm();
+ else if(d.edgr)grupoForm(d.edgr);
+ else if(d.cpcod){copiar(msgInvita(d.cpcod,N.grupos[d.cpcod])).then(ok=>toast(ok?'Invitación copiada':'No se pudo copiar'))}
+ else if(d.cpesc!==undefined){copiar(codigoEscuela()).then(ok=>toast(ok?'Código de escuela copiado':'No se pudo copiar'))}
+ else if(d.delgr){const n=S.alumnos.filter(a=>a.maestraId===d.delgr).length;if(n){toast(`Ese grupo tiene ${pl(n,'alumno','alumnos')}. Bórralos primero.`);return}
+  confirmar('Se borrará el grupo y su código dejará de funcionar.',()=>{N.db.doc('grupos/'+d.delgr).delete().catch(errNube);delete N.grupos[d.delgr];gruposDlg()})}
+ else if(d.salir!==undefined)confirmar('Cerrarás sesión en este teléfono. Lo que ya se guardó sigue en línea.',()=>{pararNube();N.auth.signOut()},'Cerrar sesión');
+ else if(d.subir!==undefined)subirLocal();
+});
+
 /* ---------- arranque ---------- */
 load();
 if(S.cfg&&S.cfg.pin&&!S.cfg.adminPin&&!S.cfg.maestraPin){if(S.cfg.rol==='admin')S.cfg.adminPin=S.cfg.pin;else S.cfg.maestraPin=S.cfg.pin;delete S.cfg.pin}
-if(!tieneRol())inicio();
+const MODO=lsGet(KEYM,null);
+if(MODO==='nube')cfgNube()?iniciarNube():pantallaConfig();
+else if(MODO!=='local'&&!tieneRol())elegirModo();
+else if(!tieneRol())inicio();
 else if(pinActual()&&!S.unlocked)pedirPin(()=>{S.unlocked=true;render()},isAdm()?'Administrador':'Maestra '+(me()?.nombre||''));
 else{S.unlocked=true;render()}
 }
