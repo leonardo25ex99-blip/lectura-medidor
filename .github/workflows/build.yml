@@ -37,3 +37,16 @@ jobs:
           name: Medidor de Luz v${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           files: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Guardar APK en rama apk-build
+        run: |
+          mkdir -p /tmp/out && cp app/build/outputs/apk/debug/app-debug.apk /tmp/out/MedidorLuz.apk
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git checkout --orphan apk-build
+          git rm -rfq . 
+          git clean -fdxq
+          cp /tmp/out/MedidorLuz.apk .
+          git add MedidorLuz.apk
+          git commit -qm "APK ${{ github.run_number }}"
+          git push -f origin apk-build
