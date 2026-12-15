@@ -161,7 +161,7 @@ fun ScanTab(onOpenCamera: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             Text(
                 "1. Toma la foto de frente, con buena luz y sin reflejos.\n" +
-                    "2. Toca el centro de cada carátula, de izquierda a derecha.\n" +
+                    "2. La app encuentra sola las 5 carátulas (si no puede, te pide tocar el centro de cada una).\n" +
                     "3. La app traza cada carátula, detecta hacia dónde apunta cada manecilla y aplica las reglas de lectura.\n" +
                     "4. Revisa el resultado, corrige un dígito si hace falta y guárdalo con la foto como evidencia.",
                 fontSize = 14.sp
