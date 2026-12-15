@@ -90,6 +90,32 @@ header .aj{background:rgba(255,255,255,.16);color:#fff;flex:none}
 .mcard .pbar i{display:block;height:100%}
 .mcard .row{display:flex;justify-content:space-between;font-size:14px;font-weight:400;flex-wrap:wrap;gap:4px}
 </style>
+<style>
+.gas{padding:24px 0;border-bottom:1px solid var(--line)}
+.gas .hd{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.gas h3{font-size:28px;font-weight:800}
+.gk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.gk div{background:var(--card);border-radius:14px;padding:12px}
+.gk b{display:block;font-size:clamp(20px,5vw,28px);font-weight:800;line-height:1.1}
+.gk span{font-size:13px;color:var(--mut)}
+.gk .neg b{color:var(--no)}.gk .pos b{color:var(--ok)}
+.gpara{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;font-size:14px}
+.gpara span{padding:4px 12px;border-radius:99px;font-weight:700;color:#fff}
+.glist{display:grid;gap:8px;margin-top:14px}
+.gi{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card);border-radius:12px;padding:10px 14px;width:100%;height:auto;text-align:left;font-weight:400;border-left:5px solid var(--c)}
+.gi b{font-size:17px}.gi .m{font-size:13px;color:var(--mut)}.gi .v{font-weight:800;font-size:17px;flex:none}
+.seg3{grid-template-columns:1fr 1fr 1fr}
+.seg input:checked+span.x{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+</style>
+<section class="gas" id="gasSec">
+ <div class="wrap">
+  <div class="hd"><h3>Gastos</h3><button class="primary" id="bGasto">+ Gasto</button></div>
+  <div class="gk" id="gKpis"></div>
+  <div class="gpara" id="gPara"></div>
+  <div class="glist" id="gList"></div>
+ </div>
+</section>
+
 <section class="mae" id="maeSec" hidden>
  <div class="wrap">
   <div class="hd"><h3>Maestras</h3><button class="primary" id="bImp">Importar archivo de maestra</button></div>
@@ -295,6 +321,45 @@ function eventosVisibles(){
  const m=new Map();for(const e of misEventos().filter(e=>S.verArch?isArch(e):!isArch(e))){const k=evKey(e);if(!m.has(k))m.set(k,{k,nombre:e.nombre,fecha:e.fecha||'',lista:[]});m.get(k).lista.push(e)}
  return[...m.values()].sort((a,b)=>a.fecha.localeCompare(b.fecha)||a.nombre.localeCompare(b.nombre));
 }
+const PARA={nina:'Niñas',nino:'Niños',ambos:'Ambos'};
+const PCOL={nina:'var(--girl)',nino:'var(--boy)',ambos:'#5d6470'};
+function eventosFiltro(){return misEventos().filter(e=>(S.verArch?isArch(e):!isArch(e))&&(S.ev==='all'||evKey(e)===S.ev)&&(!S.mae||e.maestraId===S.mae))}
+function gastosVis(){return eventosFiltro().flatMap(e=>(e.gastos||[]).map(g=>({...g,_ev:e}))).sort((a,b)=>String(b.fecha).localeCompare(a.fecha))}
+function renderGastos(B){
+ const G=gastosVis(),adm=isAdm();
+ const rec=B.reduce((s,a)=>s+pagado(a),0),gas=G.reduce((s,g)=>s+Number(g.monto||0),0),q=rec-gas;
+ const por=k=>G.filter(g=>g.para===k).reduce((s,g)=>s+Number(g.monto||0),0);
+ $('gKpis').innerHTML=`<div><b>${mx(rec)}</b><span>Cobrado</span></div><div><b>${mx(gas)}</b><span>Gastado</span></div><div class="${q<0?'neg':'pos'}"><b>${mx(Math.abs(q))}</b><span>${q<0?'Faltan':'Te queda'}</span></div>`;
+ $('gPara').innerHTML=G.length?['nina','nino','ambos'].map(k=>`<span style="background:${PCOL[k]}">${PARA[k]}: ${mx(por(k))}</span>`).join(''):'';
+ $('gList').innerHTML=G.length?G.map(g=>{const m=adm?maeOf({maestraId:g._ev.maestraId}):null;
+  return `<button class="gi" style="--c:${PCOL[g.para]||PCOL.ambos}" ${adm?'':`data-gasto="${esc(g.id)}" data-gev="${esc(g._ev.id)}"`}><div><b>${esc(g.concepto)}</b><div class="m">${fdate(g.fecha)} · Para ${esc(PARA[g.para]||'Ambos')}${S.ev==='all'?' · '+esc(g._ev.nombre):''}${m?' · Mtra. '+esc(m.nombre):''}${g.nota?' · '+esc(g.nota):''}</div></div><span class="v">${mx(g.monto)}</span></button>`}).join('')
+  :`<div class="empty">${adm?'Sin gastos registrados':'Anota aquí lo que vas comprando: pizza, pastel, piñata…'}</div>`;
+ $('bGasto').hidden=adm||S.verArch;
+}
+function gastoForm(evId,g){
+ const mis=S.eventos.filter(e=>e.maestraId===me().id&&!isArch(e));
+ if(!mis.length){toast('Primero crea un evento');evForm();return}
+ const def=evId||(mis.find(e=>evKey(e)===S.ev)||mis[0]).id;
+ g=g||{id:'',concepto:'',monto:'',fecha:today(),para:'ambos',nota:''};
+ open(`<h3>${g.id?'Editar gasto':'Nuevo gasto'}</h3><form id="fG"><div class="grid">
+ <div class="full"><label>¿Qué compraste?<input name="concepto" required value="${esc(g.concepto)}" list="gsug" placeholder="Pizza, pastel, piñata…" autocomplete="off"></label><datalist id="gsug">${['Pizza','Pastel','Refrescos','Piñata','Dulces','Bolos','Decoración','Globos','Regalos','Renta de salón','Comida','Platos y vasos','Música','Fotografía','Diplomas','Toga y birrete'].map(x=>`<option value="${x}">`).join('')}</datalist></div>
+ <div><label>Monto ($)<input name="monto" type="number" min="0.01" step="0.01" inputmode="decimal" required value="${esc(g.monto)}"></label></div>
+ <div><label>Fecha<input name="fecha" type="date" required value="${esc(g.fecha)}"></label></div>
+ <div class="full"><label>¿Para quién fue el gasto?</label><div class="seg seg3">
+  <label><input type="radio" name="para" value="nina" ${g.para==='nina'?'checked':''}><span class="g">Niñas</span></label>
+  <label><input type="radio" name="para" value="nino" ${g.para==='nino'?'checked':''}><span class="b">Niños</span></label>
+  <label><input type="radio" name="para" value="ambos" ${g.para==='ambos'||!g.para?'checked':''}><span class="x">Ambos</span></label></div></div>
+ <div class="full"><label>Evento<select name="evento">${mis.map(e=>`<option value="${esc(e.id)}" ${e.id===def?'selected':''}>${esc(e.nombre)}</option>`).join('')}</select></label></div>
+ <div class="full"><label>Nota (opcional)<input name="nota" value="${esc(g.nota)}" placeholder="Dónde se compró, quién pagó…"></label></div></div>
+ <div class="foot">${g.id?`<button type="button" id="gDel" style="margin-right:auto;color:var(--no)">Eliminar</button>`:''}<button type="button" data-close>Cancelar</button><button class="primary">Guardar</button></div></form>`);
+ const quitar=()=>{S.eventos=S.eventos.map(e=>e.id===evId?{...e,gastos:(e.gastos||[]).filter(x=>x.id!==g.id)}:e)};
+ if(g.id)$('gDel').onclick=()=>confirmar(`Quitar el gasto “${g.concepto}” de ${mx(g.monto)}.`,()=>{quitar();save();render();toast('Gasto eliminado')},'Sí, quitar');
+ $('fG').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);
+  const o={id:g.id||uid(),concepto:f.get('concepto').trim(),monto:Number(f.get('monto')),fecha:f.get('fecha'),para:f.get('para')||'ambos',nota:f.get('nota').trim()};
+  if(g.id)quitar();const to=f.get('evento');
+  S.eventos=S.eventos.map(x=>x.id===to?{...x,gastos:[...(x.gastos||[]),o]}:x);
+  save();close();render();toast(g.id?'Gasto actualizado':`Gasto de ${mx(o.monto)} guardado`)};
+}
 function nArch(){return new Set(misEventos().filter(isArch).map(evKey)).size}
 function base(){const adm=isAdm();return S.alumnos.filter(a=>(adm||a.maestraId===me().id)&&(S.verArch?isArch(evOf(a)):!isArch(evOf(a)))&&(S.ev==='all'||evKey(evOf(a))===S.ev)&&(!S.mae||a.maestraId===S.mae))}
 function filtered(){
@@ -331,6 +396,7 @@ function render(){
  $('sendBox').innerHTML=adm?'':`<div class="send"><div><b>Enviar al administrador</b><span class="note">${S.cfg.enviado?'Último envío: '+fdt(S.cfg.enviado):'Aún no lo has enviado'}</span></div><button id="bSend">Enviar archivo</button></div>`;
  // maestras (admin)
  $('maeSec').hidden=!adm;$('fMae').hidden=!adm;$('fGrado').hidden=!adm;
+ renderGastos(B);
  $('bNew').hidden=adm;$('bLista').hidden=adm;
  if(adm){
   const ms=Object.entries(S.maestras).sort((a,b)=>gIdx(a[1].grado)-gIdx(b[1].grado)||String(a[1].grupo).localeCompare(b[1].grupo));
@@ -388,7 +454,7 @@ function evForm(ev){
  let tocado=!!ev.id;$('cN').addEventListener('input',()=>tocado=true);$('cA').addEventListener('input',()=>{if(!tocado)$('cN').value=$('cA').value});
  $('fEv').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const nombre=f.get('nombre').trim();
   const dupe=S.eventos.find(x=>x.id!==ev.id&&x.maestraId===me().id&&norm(x.nombre)===norm(nombre));if(dupe){$('evErr').textContent=isArch(dupe)?'Ese evento está en Archivados. Restáuralo desde ahí o usa otro nombre.':'Ya tienes un evento con ese nombre';return}
-  const o={id:ev.id||uid(),maestraId:me().id,nombre,costoNino:Number(f.get('costoNino')),costoNina:Number(f.get('costoNina')),fecha:f.get('fecha'),limite:f.get('limite')};
+  const o={...ev,id:ev.id||uid(),maestraId:me().id,nombre,costoNino:Number(f.get('costoNino')),costoNina:Number(f.get('costoNina')),fecha:f.get('fecha'),limite:f.get('limite')};
   put('eventos',o);S.ev=evKey(o);close();render();toast('Evento guardado')};
 }
 function kidForm(a){
@@ -556,6 +622,7 @@ document.addEventListener('click',e=>{
  else if(d.mae){S.mae=S.mae===d.mae?'':d.mae;render()}
  else if(d.newev!==undefined)evForm();
  else if(d.editev)evForm(S.eventos.find(x=>x.id===d.editev));
+ else if(d.gasto){const e=S.eventos.find(x=>x.id===d.gev);gastoForm(d.gev,(e.gastos||[]).find(x=>x.id===d.gasto))}
  else if(d.archev)archivar(d.archev);
  else if(d.archivo!==undefined)verArchivados();
  else if(d.rest)restaurar(d.rest);
@@ -576,6 +643,7 @@ document.addEventListener('click',e=>{
  else if(d.cambiarol!==undefined)confirmar(isAdm()?'Saldrás del modo administrador. La información importada se queda guardada en este teléfono.':'Saldrás del modo maestra. Tus alumnos se quedan guardados para cuando vuelvas.',()=>{S.cfg.rol=null;S.unlocked=false;S.ev='all';S.mae='';save();inicio()},'Sí, cambiar');
 });
 $('bAj').onclick=ajustes;
+$('bGasto').onclick=()=>gastoForm();
 $('bNew').onclick=()=>kidForm();
 $('bImp').onclick=()=>$('fFile').click();
 document.addEventListener('click',e=>{if(e.target.id==='bSend')enviar()});
@@ -674,6 +742,8 @@ $('bXls').onclick=()=>{
  const ids=[...new Set(L.map(a=>a.maestraId))];
  if(ids.length){res.push([],['Por maestra'],['Maestra','Grado','Grupo',...hd]);
   for(const id of ids){const m=maeOf({maestraId:id})||{nombre:'Sin maestra',grado:'',grupo:''};res.push([m.nombre,m.grado,m.grupo,...tot(a=>a.maestraId===id)])}}
+ const G=gastosVis(),rec=L.reduce((s,a)=>s+pagado(a),0),gas=G.reduce((s,g)=>s+Number(g.monto||0),0),gp=k=>G.filter(g=>g.para===k).reduce((s,g)=>s+Number(g.monto||0),0);
+ res.push([],['Dinero'],['Cobrado (recibido)',rec],['Gastado',gas],[rec-gas<0?'Faltan':'Te queda',Math.abs(rec-gas)],['Gastos para niñas',gp('nina')],['Gastos para niños',gp('nino')],['Gastos para ambos',gp('ambos')]);
  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(res),'Resumen');
  const nB=filas(L.filter(a=>a.sexo==='nino')),nG=filas(L.filter(a=>a.sexo==='nina'));
  if(nG.length)XLSX.utils.book_append_sheet(wb,hoja(nG),'Niñas');
@@ -681,6 +751,7 @@ $('bXls').onclick=()=>{
  const abs=L.flatMap(a=>(a.abonos||[]).map(x=>({'Fecha':fdate(x.fecha),'_k':x.fecha,'Alumno':a.nombre,'Sexo':a.sexo==='nina'?'Niña':'Niño','Grado':a.grado,'Grupo':a.grupo||'','Maestra':maeOf(a)?.nombre||'','Evento':evOf(a)?.nombre||'','Monto':Number(x.monto),'Nota':x.nota||''}))).sort((p,q)=>String(p._k).localeCompare(q._k)).map(({_k,...r})=>r);
  if(abs.length)XLSX.utils.book_append_sheet(wb,hoja(abs),'Abonos');
  const evs=S.eventos.filter(e=>(!sel||evKey(e)===S.ev)&&(!S.mae||e.maestraId===S.mae)).map(e=>{const m=maeOf({maestraId:e.maestraId});return{'Evento':e.nombre,'Maestra':m?m.nombre:'','Grado':m?m.grado:'','Grupo':m?m.grupo:'','Cuota niña':cuota(e,'nina'),'Cuota niño':cuota(e,'nino'),'Fecha del evento':fdate(e.fecha),'Fecha límite':fdate(e.limite)}});
+ if(G.length)XLSX.utils.book_append_sheet(wb,hoja([...G].reverse().map(g=>{const m=maeOf({maestraId:g._ev.maestraId});return{'Fecha':fdate(g.fecha),'Evento':g._ev.nombre,'Maestra':m?m.nombre:'','Grado':m?m.grado:'','Grupo':m?m.grupo:'','Concepto':g.concepto,'Para':PARA[g.para]||'Ambos','Monto':Number(g.monto),'Nota':g.nota||''}})),'Gastos');
  if(evs.length)XLSX.utils.book_append_sheet(wb,hoja(evs),'Eventos y cuotas');
  const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});
  const quien=isAdm()?(S.mae?S.maestras[S.mae].nombre:'general'):`${me().grado} ${me().grupo}`;
