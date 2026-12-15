@@ -1,0 +1,251 @@
+package com.leonardo.medidorluz.ui
+
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.leonardo.medidorluz.data.HistoryRepo
+import com.leonardo.medidorluz.logic.DialMath
+import kotlin.random.Random
+
+@Composable
+fun PracticeScreen(repo: HistoryRepo, tab: Int, onTab: (Int) -> Unit, onOpenCamera: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = tab) {
+            listOf("Aprender", "Simulador", "Escanear foto").forEachIndexed { i, t ->
+                Tab(selected = tab == i, onClick = { onTab(i) }, text = { Text(t, maxLines = 1) })
+            }
+        }
+        when (tab) {
+            0 -> LearnTab()
+            1 -> SimulatorTab(repo, onOpenCamera)
+            else -> ScanTab(onOpenCamera)
+        }
+    }
+}
+
+@Composable
+fun SectionCard(content: @Composable () -> Unit) {
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(Modifier.padding(14.dp)) { content() }
+    }
+}
+
+@Composable
+fun SimulatorTab(repo: HistoryRepo, onOpenCamera: () -> Unit) {
+    val ctx = LocalContext.current
+    var reading by rememberSaveable { mutableIntStateOf(42715) }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        SectionCard {
+            DialsPanel(DialMath.valuesFor(reading), DialMath.defaultDirections())
+            Spacer(Modifier.height(14.dp))
+            DigitEditor(DialMath.digitsOf(reading)) { i, delta ->
+                reading = DialMath.changeDigit(reading, i, delta)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Check, null, tint = Verde)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "Las manecillas se ajustan automáticamente a la lectura ingresada",
+                    fontSize = 13.sp, color = Color(0xFF55606E), textAlign = TextAlign.Center
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = {
+                    repo.add(reading, null, "Simulador")
+                    Toast.makeText(ctx, "Lectura guardada en el historial", Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Guardar esta lectura en el historial") }
+        }
+        ScannerCard(onOpenCamera)
+    }
+}
+
+@Composable
+fun ScannerCard(onOpenCamera: () -> Unit) {
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.DocumentScanner, null, tint = Azul)
+            Spacer(Modifier.width(8.dp))
+            Text("ESCÁNER CON CÁMARA (IA)", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                OutlinedButton(onClick = onOpenCamera, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.PhotoCamera, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("TOMAR FOTO DEL MEDIDOR", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Captura un medidor real para trazar y detectar la posición de las manecillas",
+                    fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                MiniMeterScan(Modifier.size(96.dp))
+                Text("Detección de manecillas", fontSize = 11.sp, textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+@Composable
+fun ScanTab(onOpenCamera: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        ScannerCard(onOpenCamera)
+        SectionCard {
+            Text("Cómo funciona", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "1. Toma la foto de frente, con buena luz y sin reflejos.\n" +
+                    "2. Toca el centro de cada carátula, de izquierda a derecha.\n" +
+                    "3. La app traza cada carátula, detecta hacia dónde apunta cada manecilla y aplica las reglas de lectura.\n" +
+                    "4. Revisa el resultado, corrige un dígito si hace falta y guárdalo con la foto como evidencia.",
+                fontSize = 14.sp
+            )
+        }
+    }
+}
+
+@Composable
+fun LearnTab() {
+    var target by rememberSaveable { mutableIntStateOf(Random.nextInt(DialMath.MAX)) }
+    var guess by rememberSaveable { mutableStateOf("") }
+    var result by rememberSaveable { mutableStateOf("") }
+    var ok by rememberSaveable { mutableStateOf(false) }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        SectionCard {
+            Text("Cómo leer un medidor de carátulas", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Spacer(Modifier.height(8.dp))
+            val pasos = listOf(
+                "Lee las carátulas de izquierda a derecha. La primera vale decenas de miles y la última unidades.",
+                "Fíjate en el sentido de giro: las carátulas se alternan entre horario y antihorario, por eso los números van en distinto orden.",
+                "Si la manecilla está entre dos números, anota el menor. Entre el 9 y el 0, anota 9.",
+                "Si la manecilla parece estar justo sobre un número, mira la carátula de la derecha: si todavía no pasa del 0 (marca 9, 8…), anota el número anterior; si ya pasó del 0, anota ese número.",
+                "Consumo = lectura actual − lectura anterior (la de tu recibo)."
+            )
+            pasos.forEachIndexed { i, p ->
+                Row(Modifier.padding(vertical = 4.dp)) {
+                    Text("${i + 1}.", fontWeight = FontWeight.Bold, color = Azul, modifier = Modifier.width(22.dp))
+                    Text(p, fontSize = 14.sp)
+                }
+            }
+        }
+        SectionCard {
+            Text("Ejemplo", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Spacer(Modifier.height(8.dp))
+            DialsPanel(DialMath.valuesFor(30958), DialMath.defaultDirections())
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "La segunda carátula parece estar en el 1, pero la de su derecha marca 9 (todavía no pasa del 0), así que se anota 0. Lectura: 30958 kWh.",
+                fontSize = 14.sp
+            )
+        }
+        SectionCard {
+            Text("Ponte a prueba", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Spacer(Modifier.height(8.dp))
+            DialsPanel(DialMath.valuesFor(target), DialMath.defaultDirections())
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = guess,
+                onValueChange = { guess = it.filter(Char::isDigit).take(5) },
+                label = { Text("Tu lectura (kWh)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = {
+                    val g = guess.toIntOrNull()
+                    ok = g == target
+                    result = if (ok) "¡Correcto! ${DialMath.format(target)} kWh"
+                    else "Casi. La lectura correcta es ${DialMath.format(target)} kWh"
+                }) { Text("Comprobar") }
+                OutlinedButton(onClick = {
+                    target = Random.nextInt(DialMath.MAX)
+                    guess = ""
+                    result = ""
+                }) { Text("Otro reto") }
+            }
+            if (result.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    result,
+                    color = if (ok) Verde else MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
