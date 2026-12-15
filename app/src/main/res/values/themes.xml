@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="azul">#1565C0</color>
+    <color name="azul_claro">#D3E3FD</color>
+    <color name="advertencia">#C62828</color>
+
+    <style name="Theme.Medidor" parent="Theme.Material3.DayNight">
+        <item name="colorPrimary">@color/azul</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">@color/azul_claro</item>
+        <item name="colorSecondaryContainer">@color/azul_claro</item>
+        <item name="colorOnSecondaryContainer">#0B2E5C</item>
+    </style>
+</resources>
