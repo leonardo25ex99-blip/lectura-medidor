@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,6 +76,7 @@ fun CameraScreen(repo: HistoryRepo) {
     val centers = remember { mutableStateListOf<Offset>() } // coordenadas de la foto original
     var ring by remember { mutableFloatStateOf(0f) } // radio del anillo de números (original)
     var invert by remember { mutableStateOf(false) }
+    var dialCount by remember { mutableIntStateOf(5) }
     var angles by remember { mutableStateOf<List<Float>?>(null) }
     val digits = remember { mutableStateListOf<Int>() }
     var loading by remember { mutableStateOf(false) }
@@ -93,18 +95,47 @@ fun CameraScreen(repo: HistoryRepo) {
     fun updateDigits() {
         val a = angles ?: return
         digits.clear()
-        digits.addAll(DialMath.digitsFromAngles(a, DialMath.defaultDirections(invert)))
+        digits.addAll(DialMath.digitsFromAngles(a, DialMath.defaultDirections(invert, dialCount)))
     }
 
     /** Modo manual: con 5 centros tocados, estima el anillo y lee cada manecilla. */
     fun runManual() {
         val px = small ?: return
-        if (centers.size < DialMath.DIALS) return
+        if (centers.size < dialCount) return
         ring = DialMath.estimateSpacing(centers) * 0.36f
         angles = centers.map {
             AutoDetector.needleAngle(px, smallW, smallH, it.x * scale, it.y * scale, ring * scale)
         }
         updateDigits()
+    }
+
+    fun applyDetection(det: AutoDetector.Result?) {
+        clearPoints()
+        if (det != null) {
+            dialCount = det.n
+            for (i in 0 until det.n) centers.add(Offset(det.cx[i] / scale, det.cy[i] / scale))
+            ring = det.ring / scale
+            angles = det.angle.toList()
+            auto = true
+            updateDigits()
+            status = "Lectura automática lista ($dialCount carátulas). Revisa que las líneas amarillas sigan las manecillas."
+        } else {
+            status = "No encontré las $dialCount carátulas automáticamente. Toca el centro de cada una, de izquierda a derecha."
+        }
+    }
+
+    fun forceDials(n: Int) {
+        dialCount = n
+        val px = small ?: return
+        loading = true
+        scope.launch {
+            val det = withContext(Dispatchers.Default) {
+                try { AutoDetector.detect(px, smallW, smallH, n) } catch (e: Exception) { null }
+            }
+            applyDetection(det)
+            if (det == null) dialCount = n
+            loading = false
+        }
     }
 
     fun load(uri: Uri) {
@@ -119,7 +150,7 @@ fun CameraScreen(repo: HistoryRepo) {
                     val sh = (b.height * sc).toInt().coerceAtLeast(1)
                     val sb = Bitmap.createScaledBitmap(b, sw, sh, true)
                     val px = IntArray(sw * sh).also { sb.getPixels(it, 0, sw, 0, 0, sw, sh) }
-                    val det = try { AutoDetector.detect(px, sw, sh) } catch (e: Exception) { null }
+                    val det = try { AutoDetector.detectAny(px, sw, sh) } catch (e: Exception) { null }
                     Triple(Triple(px, sw, sh), sc, det)
                 }
                 bitmap = b
@@ -129,16 +160,7 @@ fun CameraScreen(repo: HistoryRepo) {
                 scale = res.second
                 clearPoints()
                 val det = res.third
-                if (det != null) {
-                    for (i in 0 until DialMath.DIALS) centers.add(Offset(det.cx[i] / scale, det.cy[i] / scale))
-                    ring = det.ring / scale
-                    angles = det.angle.toList()
-                    auto = true
-                    updateDigits()
-                    status = "Lectura automática lista. Revisa que las líneas amarillas sigan las manecillas."
-                } else {
-                    status = "No encontré las carátulas automáticamente. Toca el centro de cada una, de izquierda a derecha."
-                }
+                applyDetection(res.third)
             } else {
                 Toast.makeText(ctx, "No se pudo abrir la imagen", Toast.LENGTH_SHORT).show()
             }
@@ -202,13 +224,23 @@ fun CameraScreen(repo: HistoryRepo) {
             SectionCard {
                 Text(
                     when {
-                        centers.size < DialMath.DIALS && status.isNotEmpty() && centers.isEmpty() -> status
-                        centers.size < DialMath.DIALS -> "Toca el centro de la carátula ${centers.size + 1} de 5 (de izquierda a derecha)"
+                        centers.size < dialCount && status.isNotEmpty() && centers.isEmpty() -> status
+                        centers.size < dialCount -> "Toca el centro de la carátula ${centers.size + 1} de $dialCount (de izquierda a derecha)"
                         auto -> status
                         else -> "Revisa las manecillas detectadas (líneas amarillas)"
                     },
                     fontWeight = FontWeight.Medium
                 )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
+                ) {
+                    for (n in listOf(4, 5)) {
+                        if (dialCount == n) Button(onClick = { forceDials(n) }) { Text("$n carátulas") }
+                        else OutlinedButton(onClick = { forceDials(n) }) { Text("$n carátulas") }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 Canvas(
                     Modifier
@@ -216,10 +248,10 @@ fun CameraScreen(repo: HistoryRepo) {
                         .aspectRatio(bmp.width.toFloat() / bmp.height.toFloat())
                         .pointerInput(bmp) {
                             detectTapGestures { pos ->
-                                if (centers.size < DialMath.DIALS) {
+                                if (centers.size < dialCount) {
                                     val s = size.width.toFloat() / bmp.width
                                     centers.add(Offset(pos.x / s, pos.y / s))
-                                    if (centers.size == DialMath.DIALS) runManual()
+                                    if (centers.size == dialCount) runManual()
                                 }
                             }
                         }
@@ -252,7 +284,7 @@ fun CameraScreen(repo: HistoryRepo) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (auto || centers.size == DialMath.DIALS) {
+                    if (auto || centers.size == dialCount) {
                         OutlinedButton(onClick = {
                             clearPoints()
                             status = "Toca el centro de cada carátula, de izquierda a derecha."
@@ -265,7 +297,7 @@ fun CameraScreen(repo: HistoryRepo) {
                         }) { Text("Deshacer punto") }
                     }
                 }
-                if (centers.size == DialMath.DIALS) {
+                if (centers.size == dialCount) {
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Switch(checked = invert, onCheckedChange = {
@@ -278,7 +310,7 @@ fun CameraScreen(repo: HistoryRepo) {
                 }
             }
 
-            if (digits.size == DialMath.DIALS) {
+            if (digits.size == dialCount) {
                 SectionCard {
                     Text(if (auto) "Lectura automática" else "Lectura detectada", fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Spacer(Modifier.height(8.dp))
@@ -290,7 +322,7 @@ fun CameraScreen(repo: HistoryRepo) {
                     )
                     Spacer(Modifier.height(10.dp))
                     val reading = DialMath.fromDigits(digits.toList())
-                    DialsPanel(DialMath.valuesFor(reading), DialMath.defaultDirections(invert))
+                    DialsPanel(DialMath.valuesFor(reading, dialCount), DialMath.defaultDirections(invert, dialCount))
                     Spacer(Modifier.height(10.dp))
                     val last = repo.items.firstOrNull()
                     if (last != null) {

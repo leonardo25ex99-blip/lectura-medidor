@@ -49,6 +49,7 @@ fun MeterDial(
     modifier: Modifier = Modifier,
     needleColor: Color = RojoManecilla,
     animate: Boolean = true,
+    status: Boolean? = null,
 ) {
     val anim by animateFloatAsState(
         targetValue = value,
@@ -89,8 +90,13 @@ fun MeterDial(
             drawLine(Color(0xFF6B7785), p, Offset(p.x - tx * hl - nx * hl * 0.6f, p.y - ty * hl - ny * hl * 0.6f), stroke, StrokeCap.Round)
 
             // Carátula
-            drawCircle(Color.White, r, c)
-            drawCircle(Color(0xFF2B2F36), r, c, style = Stroke(width = stroke * 1.2f))
+            val face = when (status) { true -> Color(0xFFDDF5E3); false -> Color(0xFFFCDCDC); null -> Color.White }
+            drawCircle(face, r, c)
+            if (status == null) {
+                drawCircle(Color(0xFF2B2F36), r, c, style = Stroke(width = stroke * 1.2f))
+            } else {
+                drawCircle(if (status) Verde else Color(0xFFD32F2F), r, c, style = Stroke(width = stroke * 3f))
+            }
 
             for (k in 0 until 10) {
                 val deg = if (clockwise) k * 36.0 else -k * 36.0
@@ -139,7 +145,12 @@ fun MeterDial(
 
 /** Panel metálico con las 5 carátulas. */
 @Composable
-fun DialsPanel(values: List<Float>, directions: List<Boolean>, modifier: Modifier = Modifier) {
+fun DialsPanel(
+    values: List<Float>,
+    directions: List<Boolean>,
+    modifier: Modifier = Modifier,
+    status: List<Boolean?>? = null,
+) {
     Column(
         modifier
             .fillMaxWidth()
@@ -163,7 +174,8 @@ fun DialsPanel(values: List<Float>, directions: List<Boolean>, modifier: Modifie
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = 2.dp),
-                    needleColor = if ((n - 1 - i) % 2 == 0 && i != 0) Color(0xFF2B2F36) else RojoManecilla
+                    needleColor = if ((n - 1 - i) % 2 == 0 && i != 0) Color(0xFF2B2F36) else RojoManecilla,
+                    status = status?.getOrNull(i)
                 )
             }
         }
@@ -187,7 +199,11 @@ private fun SmallButton(text: String, onClick: () -> Unit) {
 
 /** Fila de 5 dígitos con botones + / −. */
 @Composable
-fun DigitEditor(digits: List<Int>, onChange: (index: Int, delta: Int) -> Unit) {
+fun DigitEditor(
+    digits: List<Int>,
+    status: List<Boolean?>? = null,
+    onChange: (index: Int, delta: Int) -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Center,
@@ -204,8 +220,18 @@ fun DigitEditor(digits: List<Int>, onChange: (index: Int, delta: Int) -> Unit) {
                     Modifier
                         .size(width = 42.dp, height = 54.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White)
-                        .border(2.dp, if (i == 0) Azul else GrisBorde, RoundedCornerShape(10.dp)),
+                        .background(
+                            when (status?.getOrNull(i)) {
+                                true -> Color(0xFFDDF5E3); false -> Color(0xFFFCDCDC); null -> Color.White
+                            }
+                        )
+                        .border(
+                            2.dp,
+                            when (status?.getOrNull(i)) {
+                                true -> Verde; false -> Color(0xFFD32F2F); null -> if (i == 0) Azul else GrisBorde
+                            },
+                            RoundedCornerShape(10.dp)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("$d", fontSize = 28.sp, fontWeight = FontWeight.Bold)

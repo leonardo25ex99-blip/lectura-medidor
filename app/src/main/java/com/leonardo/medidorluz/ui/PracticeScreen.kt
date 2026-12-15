@@ -77,10 +77,24 @@ fun SectionCard(content: @Composable () -> Unit) {
 }
 
 @Composable
+private fun ChoiceRow(options: List<Pair<Int, String>>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
+    ) {
+        for ((v, label) in options) {
+            if (v == selected) Button(onClick = { onSelect(v) }) { Text(label) }
+            else OutlinedButton(onClick = { onSelect(v) }) { Text(label) }
+        }
+    }
+}
+
+@Composable
 fun SimulatorTab(repo: HistoryRepo, onOpenCamera: () -> Unit) {
     val ctx = LocalContext.current
     var reading by rememberSaveable { mutableIntStateOf(42715) }
     var dials by rememberSaveable { mutableIntStateOf(5) }
+    var mode by rememberSaveable { mutableIntStateOf(0) } // 0 libre, 1 reto
     Column(
         Modifier
             .fillMaxSize()
@@ -89,45 +103,99 @@ fun SimulatorTab(repo: HistoryRepo, onOpenCamera: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         SectionCard {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                for (n in listOf(4, 5)) {
-                    val onClick = {
-                        dials = n
-                        reading %= DialMath.maxFor(n)
-                    }
-                    if (dials == n) Button(onClick = onClick) { Text("$n manecillas") }
-                    else OutlinedButton(onClick = onClick) { Text("$n manecillas") }
+            ChoiceRow(listOf(0 to "Libre", 1 to "Reto"), mode) { mode = it }
+            Spacer(Modifier.height(8.dp))
+            ChoiceRow(listOf(4 to "4 carátulas", 5 to "5 carátulas"), dials) {
+                dials = it
+                reading %= DialMath.maxFor(it)
+            }
+        }
+        if (mode == 1) {
+            RetoCard(dials)
+        } else {
+            SectionCard {
+                DialsPanel(DialMath.valuesFor(reading, dials), DialMath.defaultDirections(n = dials))
+                Spacer(Modifier.height(14.dp))
+                DigitEditor(DialMath.digitsOf(reading, dials)) { i, delta ->
+                    reading = DialMath.changeDigit(reading, i, delta, dials)
                 }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Check, null, tint = Verde)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Las manecillas se ajustan automáticamente a la lectura ingresada",
+                        fontSize = 13.sp, color = Color(0xFF55606E), textAlign = TextAlign.Center
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        repo.add(reading, null, "Simulador")
+                        Toast.makeText(ctx, "Lectura guardada en el historial", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Guardar esta lectura en el historial") }
             }
-            Spacer(Modifier.height(12.dp))
-            DialsPanel(DialMath.valuesFor(reading, dials), DialMath.defaultDirections(n = dials))
-            Spacer(Modifier.height(14.dp))
-            DigitEditor(DialMath.digitsOf(reading, dials)) { i, delta ->
-                reading = DialMath.changeDigit(reading, i, delta, dials)
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Check, null, tint = Verde)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "Las manecillas se ajustan automáticamente a la lectura ingresada",
-                    fontSize = 13.sp, color = Color(0xFF55606E), textAlign = TextAlign.Center
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = {
-                    repo.add(reading, null, "Simulador")
-                    Toast.makeText(ctx, "Lectura guardada en el historial", Toast.LENGTH_SHORT).show()
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Guardar esta lectura en el historial") }
         }
         ScannerCard(onOpenCamera)
+    }
+}
+
+/** Reto: muestra un medidor al azar, tú pones la lectura y cada carátula se pinta verde o roja. */
+@Composable
+fun RetoCard(dials: Int) {
+    var target by rememberSaveable(dials) { mutableIntStateOf(Random.nextInt(DialMath.maxFor(dials))) }
+    var answer by rememberSaveable(dials) { mutableIntStateOf(0) }
+    var checked by rememberSaveable(dials) { mutableStateOf(false) }
+    var aciertos by rememberSaveable { mutableIntStateOf(0) }
+    var intentos by rememberSaveable { mutableIntStateOf(0) }
+    val tDig = DialMath.digitsOf(target, dials)
+    val aDig = DialMath.digitsOf(answer, dials)
+    val status: List<Boolean?>? = if (checked) List(dials) { tDig[it] == aDig[it] } else null
+    val allOk = answer == target
+
+    SectionCard {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Reto: ¿qué lectura marca?", fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+            Text("$aciertos / $intentos", color = Azul, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(8.dp))
+        DialsPanel(DialMath.valuesFor(target, dials), DialMath.defaultDirections(n = dials), status = status)
+        Spacer(Modifier.height(12.dp))
+        Text("Tu lectura:", fontSize = 13.sp, color = Color(0xFF55606E))
+        Spacer(Modifier.height(4.dp))
+        DigitEditor(aDig, status) { i, d ->
+            answer = DialMath.changeDigit(answer, i, d, dials)
+            checked = false
+        }
+        Spacer(Modifier.height(12.dp))
+        if (!checked) {
+            Button(onClick = {
+                checked = true
+                intentos++
+                if (answer == target) aciertos++
+            }, modifier = Modifier.fillMaxWidth()) { Text("Comprobar") }
+        } else {
+            val malas = status?.count { it == false } ?: 0
+            Text(
+                if (allOk) "¡Correcto! Todas las carátulas están bien: ${target.toString().padStart(dials, '0')} kWh"
+                else "Tienes $malas carátula${if (malas == 1) "" else "s"} mal (en rojo). Corrígelas y vuelve a comprobar.",
+                color = if (allOk) Verde else MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!allOk) {
+                    OutlinedButton(onClick = { answer = target }) { Text("Ver respuesta") }
+                }
+                Button(onClick = {
+                    target = Random.nextInt(DialMath.maxFor(dials))
+                    answer = 0
+                    checked = false
+                }) { Text("Siguiente reto") }
+            }
+        }
     }
 }
 
@@ -188,10 +256,6 @@ fun ScanTab(onOpenCamera: () -> Unit) {
 
 @Composable
 fun LearnTab() {
-    var target by rememberSaveable { mutableIntStateOf(Random.nextInt(DialMath.MAX)) }
-    var guess by rememberSaveable { mutableStateOf("") }
-    var result by rememberSaveable { mutableStateOf("") }
-    var ok by rememberSaveable { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -227,41 +291,6 @@ fun LearnTab() {
                 fontSize = 14.sp
             )
         }
-        SectionCard {
-            Text("Ponte a prueba", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-            Spacer(Modifier.height(8.dp))
-            DialsPanel(DialMath.valuesFor(target), DialMath.defaultDirections())
-            Spacer(Modifier.height(10.dp))
-            OutlinedTextField(
-                value = guess,
-                onValueChange = { guess = it.filter(Char::isDigit).take(5) },
-                label = { Text("Tu lectura (kWh)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = {
-                    val g = guess.toIntOrNull()
-                    ok = g == target
-                    result = if (ok) "¡Correcto! ${DialMath.format(target)} kWh"
-                    else "Casi. La lectura correcta es ${DialMath.format(target)} kWh"
-                }) { Text("Comprobar") }
-                OutlinedButton(onClick = {
-                    target = Random.nextInt(DialMath.MAX)
-                    guess = ""
-                    result = ""
-                }) { Text("Otro reto") }
-            }
-            if (result.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    result,
-                    color = if (ok) Verde else MaterialTheme.colorScheme.error,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
+        RetoCard(5)
     }
 }

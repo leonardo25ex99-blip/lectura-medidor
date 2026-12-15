@@ -16,10 +16,20 @@ import java.util.Random;
 public final class AutoDetector {
 
     public static final class Result {
-        public final float[] cx = new float[5];
-        public final float[] cy = new float[5];
-        public final float[] angle = new float[5];
+        public final int n;
+        public final float[] cx, cy, angle;
         public float ring; // radio del anillo de números
+        public int found;  // carátulas con anillo confirmado
+        Result(int n) { this.n = n; cx = new float[n]; cy = new float[n]; angle = new float[n]; }
+    }
+
+    /** Detecta automáticamente si el medidor tiene 5 o 4 carátulas. */
+    public static Result detectAny(int[] argb, int w, int h) {
+        Result r5 = detect(argb, w, h, 5);
+        if (r5 != null && r5.found >= 4) return r5;
+        Result r4 = detect(argb, w, h, 4);
+        if (r4 != null && (r5 == null || r4.found > r5.found)) return r4;
+        return r5;
     }
 
     private static final class Comp {
@@ -31,7 +41,7 @@ public final class AutoDetector {
 
     // ---------- API ----------
 
-    public static Result detect(int[] argb, int w, int h) {
+    public static Result detect(int[] argb, int w, int h, int N) {
         float[] g = gray(argb);
         int m = Math.min(w, h);
         boolean[] dark = darkMask(g, w, h, (int) (m * 0.08f) | 1, 12f);
@@ -43,24 +53,35 @@ public final class AutoDetector {
         for (Comp c : all) if (c.area > minA && c.len() < m * 0.3) nd.add(c);
         if (nd.size() > 400) return null;
 
-        List<int[]> chains = chains(nd);
+        List<int[]> chains = chains(nd, N);
         int bestOk = -1, bestTot = -1;
         double[][] bestFits = null; double bestGm = 0;
         for (int[] ch : chains) {
             double gm = 0;
-            for (int k = 0; k < 4; k++) gm += dist(nd.get(ch[k]), nd.get(ch[k + 1]));
-            gm /= 4;
-            double[][] fits = new double[5][];
+            for (int k = 0; k < N - 1; k++) gm += dist(nd.get(ch[k]), nd.get(ch[k + 1]));
+            gm /= (N - 1);
+            double[][] fits = new double[N][];
             int ok = 0, tot = 0;
-            for (int k = 0; k < 5; k++) {
+            for (int k = 0; k < N; k++) {
                 double[] f = ring(nd.get(ch[k]), all, gm);
                 if (f != null) { tot += (int) f[3]; if (f[3] >= 5) { fits[k] = f; ok++; } }
+            }
+            if (ok >= 2) {
+                // coherencia: anillos del mismo tamaño y separación acorde al tamaño
+                double mr = 0; int c = 0;
+                for (double[] f : fits) if (f != null) { mr += f[2]; c++; }
+                mr /= c;
+                double var = 0;
+                for (double[] f : fits) if (f != null) var += (f[2] - mr) * (f[2] - mr);
+                double cv = Math.sqrt(var / c) / mr;
+                double ratio = gm / mr;
+                if (cv > 0.2 || ratio < 2.0 || ratio > 4.5) continue;
             }
             if (ok > bestOk || (ok == bestOk && tot > bestTot)) {
                 bestOk = ok; bestTot = tot; bestFits = fits; bestGm = gm;
             }
         }
-        if (bestFits == null || bestOk < 3) return null;
+        if (bestFits == null || bestOk < Math.min(3, N - 1)) return null;
 
         // radio = mediana de los anillos encontrados
         List<Double> rs = new ArrayList<>();
@@ -70,16 +91,17 @@ public final class AutoDetector {
         Arrays.sort(rArr);
         double rr = rArr[rArr.length / 2];
 
-        Result res = new Result();
+        Result res = new Result(N);
         res.ring = (float) rr;
+        res.found = bestOk;
         // centros faltantes: recta por los conocidos
         double sj = 0, sx = 0, sy = 0, sjj = 0, sjx = 0, sjy = 0; int n = 0;
-        for (int k = 0; k < 5; k++) if (bestFits[k] != null) {
+        for (int k = 0; k < N; k++) if (bestFits[k] != null) {
             sj += k; sx += bestFits[k][0]; sy += bestFits[k][1];
             sjj += k * k; sjx += k * bestFits[k][0]; sjy += k * bestFits[k][1]; n++;
         }
         double den = n * sjj - sj * sj;
-        for (int k = 0; k < 5; k++) {
+        for (int k = 0; k < N; k++) {
             if (bestFits[k] != null) {
                 res.cx[k] = (float) bestFits[k][0];
                 res.cy[k] = (float) bestFits[k][1];
@@ -194,7 +216,7 @@ public final class AutoDetector {
 
     private static double dist(Comp a, Comp b) { return Math.hypot(b.x() - a.x(), b.y() - a.y()); }
 
-    private static List<int[]> chains(List<Comp> nd) {
+    private static List<int[]> chains(List<Comp> nd, int L) {
         List<int[]> out = new ArrayList<>();
         HashSet<String> seen = new HashSet<>();
         int N = nd.size();
@@ -204,8 +226,8 @@ public final class AutoDetector {
             if (Math.max(A.area, B.area) > 2.5 * Math.min(A.area, B.area)) continue;
             double d = dist(A, B), Lm = (A.len() + B.len()) / 2.0;
             if (!(d > Lm && d < 4.5 * Lm) || Math.abs(B.y() - A.y()) > 0.4 * d) continue;
-            int[] ch = new int[5]; ch[0] = a; ch[1] = b; int len = 2;
-            while (len < 5) {
+            int[] ch = new int[L]; ch[0] = a; ch[1] = b; int len = 2;
+            while (len < L) {
                 Comp Q = nd.get(ch[len - 1]), F = nd.get(ch[0]);
                 double vx = (Q.x() - F.x()) / (len - 1), vy = (Q.y() - F.y()) / (len - 1);
                 double dd = Math.hypot(vx, vy);
@@ -222,8 +244,8 @@ public final class AutoDetector {
                 if (bk < 0) break;
                 ch[len++] = bk;
             }
-            if (len == 5) {
-                String key = ch[0] + "," + ch[1] + "," + ch[2] + "," + ch[3] + "," + ch[4];
+            if (len == L) {
+                String key = Arrays.toString(ch);
                 if (seen.add(key)) out.add(ch);
             }
         }
