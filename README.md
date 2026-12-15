@@ -9,6 +9,7 @@ App Android para cobrar cuotas de eventos escolares (posada, graduación, excurs
 - **Anticipos/abonos** con su fecha; muestra pagado, saldo y estado (Pagado / Con anticipo / Sin pago).
 - **Comprobante por WhatsApp** con un toque (abre WhatsApp con el mensaje listo).
 - **Descargar Excel** (hojas Resumen, Niños, Niñas, Abonos): se guarda en Descargas y se puede compartir.
+- **Archivar eventos** (con sus alumnos y abonos) y, desde Archivados, restaurarlos, bajar su Excel o borrarlos definitivamente.
 - **Respaldar / Restaurar** todos los datos en un archivo .json.
 - Funciona sin internet; los datos se guardan en el teléfono.
 
