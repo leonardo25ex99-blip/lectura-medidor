@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "MedidorLuz"
-include(":app")
+include(":app", ":generador")

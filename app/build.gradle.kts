@@ -3,6 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Clave maestra de activación: viene del secreto ACTIVACION_SECRETO de GitHub (no está en el código).
+// Se guarda enmascarada; la máscara debe coincidir con Licencia.kt.
+val claveX: String = run {
+    val clave = (System.getenv("ACTIVACION_SECRETO") ?: "").trim().toByteArray(Charsets.UTF_8)
+    val mascara = intArrayOf(0x5A, 0xC3, 0x17, 0x9E, 0x64, 0x2B, 0xF1, 0x08)
+    clave.mapIndexed { i, b -> "%02x".format((b.toInt() and 0xFF) xor mascara[i % mascara.size]) }.joinToString("")
+}
+
 android {
     namespace = "com.leonardo.medidorluz"
     compileSdk = 34
@@ -11,11 +19,34 @@ android {
         applicationId = "com.leonardo.medidorluz"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
+        buildConfigField("String", "CLAVE_X", "\"$claveX\"")
+    }
+
+    // Firma fija opcional (secretos FIRMA_KEYSTORE_B64 y FIRMA_CLAVE en GitHub):
+    // así las actualizaciones se instalan encima y la activación no se pierde.
+    val firma = rootProject.file("firma/medidor.jks")
+    val claveFirma = System.getenv("FIRMA_CLAVE") ?: ""
+    if (firma.exists() && claveFirma.isNotEmpty()) {
+        signingConfigs {
+            create("fija") {
+                storeFile = firma
+                storePassword = claveFirma
+                keyAlias = "medidor"
+                keyPassword = claveFirma
+            }
+        }
+    }
+
+    sourceSets {
+        getByName("main") { java.srcDir("../shared/licencia") }
     }
 
     buildTypes {
+        debug {
+            signingConfigs.findByName("fija")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = false
         }
@@ -29,6 +60,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"

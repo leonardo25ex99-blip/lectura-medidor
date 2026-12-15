@@ -60,6 +60,8 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import com.leonardo.medidorluz.ui.PracticeScreen
+import com.leonardo.medidorluz.ui.ActivacionScreen
+import com.leonardo.medidorluz.licencia.Licencia
 
 enum class Dest(val label: String, val icon: ImageVector) {
     Inicio("Inicio", Icons.Filled.Home),
@@ -70,11 +72,31 @@ enum class Dest(val label: String, val icon: ImageVector) {
 }
 
 class MainActivity : ComponentActivity() {
+    private lateinit var licencia: Licencia
+    private val estado = mutableStateOf<Licencia.Estado>(Licencia.Estado.Inactiva(null))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val repo = HistoryRepo(applicationContext)
+        licencia = Licencia(applicationContext)
+        estado.value = licencia.estado()
         setContent {
-            MedidorTheme { App(repo) }
+            MedidorTheme {
+                when (val e = estado.value) {
+                    is Licencia.Estado.Activa -> App(repo)
+                    is Licencia.Estado.Inactiva -> ActivacionScreen(licencia, e.mensaje) {
+                        estado.value = licencia.estado()
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::licencia.isInitialized) {
+            val nuevo = licencia.estado()
+            if (nuevo::class != estado.value::class) estado.value = nuevo
         }
     }
 }

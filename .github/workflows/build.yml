@@ -22,23 +22,54 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Compilar APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Preparar firma fija (opcional)
+        env:
+          FIRMA_KEYSTORE_B64: ${{ secrets.FIRMA_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$FIRMA_KEYSTORE_B64" ]; then
+            mkdir -p firma && echo "$FIRMA_KEYSTORE_B64" | base64 -d > firma/medidor.jks
+          else
+            echo "::warning::Sin secreto FIRMA_KEYSTORE_B64: cada compilación usa otra firma y habrá que desinstalar y reactivar al actualizar."
+          fi
+
+      - name: Compilar APKs (app y generador)
+        id: compilar
+        env:
+          ACTIVACION_SECRETO: ${{ secrets.ACTIVACION_SECRETO }}
+          FIRMA_CLAVE: ${{ secrets.FIRMA_CLAVE }}
+        run: |
+          if [ -z "$ACTIVACION_SECRETO" ]; then
+            echo "::warning::Falta el secreto ACTIVACION_SECRETO: la app no se podrá activar hasta que lo agregues en Settings > Secrets and variables > Actions. No se publica Release ni apk-build."
+            echo "con_clave=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "con_clave=true" >> "$GITHUB_OUTPUT"
+          fi
+          gradle :app:assembleDebug :generador:assembleDebug --no-daemon --stacktrace
+          cp generador/build/outputs/apk/debug/generador-debug.apk /tmp/GeneradorCFE.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: medidor-luz-apk
           path: app/build/outputs/apk/debug/*.apk
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: generador-cfe-apk
+          path: /tmp/GeneradorCFE.apk
+
       - name: Publicar APK como Release
+        if: github.ref_name == 'medidor-luz' && steps.compilar.outputs.con_clave == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: medidor-luz-v${{ github.run_number }}
           name: Medidor de Luz v${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: |
+            app/build/outputs/apk/debug/app-debug.apk
+            /tmp/GeneradorCFE.apk
 
       - name: Guardar APK en rama apk-build
+        if: github.ref_name == 'medidor-luz' && steps.compilar.outputs.con_clave == 'true'
         run: |
           mkdir -p /tmp/out && cp app/build/outputs/apk/debug/app-debug.apk /tmp/out/MedidorLuz.apk
           git config user.name "github-actions"
@@ -47,6 +78,7 @@ jobs:
           git rm -rfq . 
           git clean -fdxq
           cp /tmp/out/MedidorLuz.apk .
-          git add MedidorLuz.apk
+          cp /tmp/GeneradorCFE.apk .
+          git add MedidorLuz.apk GeneradorCFE.apk
           git commit -qm "APK ${{ github.run_number }}"
           git push -f origin apk-build
