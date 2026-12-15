@@ -2,6 +2,10 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
+        android:id="@+id/practicar"
+        android:title="Practicar lectura"
+        app:showAsAction="ifRoom" />
+    <item
         android:id="@+id/exportar"
         android:title="Exportar a CSV (Excel)"
         app:showAsAction="never" />

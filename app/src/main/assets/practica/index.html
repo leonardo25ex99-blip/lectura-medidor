@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lectura de medidores de luz</title>
+<meta name="claude:search" content="App para aprender y practicar la lectura de medidores de luz de carátulas con manecillas. Escribes una lectura y las manecillas se acomodan solas, practicas con lecturas al azar y calificación, y tomas una foto de un medidor para que la app detecte hacia dónde apuntan las manecillas y te dibuje la lectura. Incluye guía e historial de consumo en kWh.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1714);--ink:light-dark(#12201c,#e8f1ed);--mut:light-dark(#4f625c,#a4b8b1);--g:#00463c;--g2:light-dark(#e6f5c8,#1d3a33);--lime:#e6f5c8;--co:#ff6f59;--card:light-dark(#f3f7f5,#14231f);--line:light-dark(#d5e0dc,#2a3d37)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.08;margin:0}
+button,input,select{font:inherit;font-size:16px}
+button{cursor:pointer;min-height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 16px;font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--co);outline-offset:2px}
+.pri{background:var(--g);color:#fff;border-color:var(--g)}
+.acc{background:var(--co);color:#1a0d0a;border-color:var(--co)}
+.wrap{max-width:1000px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--g);color:#fff;padding:20px 0 0}
+header h1{font-size:clamp(28px,6vw,44px)}
+header p{margin:6px 0 14px;color:var(--lime);font-size:15px}
+nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:12px;scrollbar-width:none}
+nav a{flex:none;color:#fff;text-decoration:none;padding:10px 14px;border-radius:999px;font-weight:600;font-size:15px;border:1.5px solid #ffffff40}
+nav a[aria-current=page]{background:var(--lime);color:var(--g);border-color:var(--lime)}
+</style>
+<header>
+  <div class="wrap">
+    <h1>Lectura de medidores de luz</h1>
+    <p>Aprende, practica y escanea medidores de carátulas</p>
+    <nav id="nav">
+      <a href="#simulador">Simulador</a>
+      <a href="#practica">Práctica</a>
+      <a href="#escanear">Escanear foto</a>
+      <a href="#aprender">Aprender</a>
+      <a href="#historial">Historial</a>
+    </nav>
+  </div>
+</header>
+
+<style>
+section.v{display:none;padding:22px 0 40px}
+section.v.on{display:block}
+.v h2{font-size:clamp(24px,5vw,32px);margin-bottom:6px}
+.lead{color:var(--mut);margin:0 0 18px}
+.meter{background:linear-gradient(#dfe5e3,#c6cfcc);border:3px solid #8e9b97;border-radius:22px;padding:14px 10px 10px;box-shadow:inset 0 2px 0 #fff8}
+.dials{display:flex;gap:6px;justify-content:center}
+.dw{flex:1 1 0;max-width:130px;text-align:center;color:#1b2a26}
+.dial{width:100%;display:block;filter:drop-shadow(0 2px 2px #0003)}
+.dial .hand{transition:transform .6s cubic-bezier(.3,1.4,.5,1)}
+.dl{font:600 14px Inter,sans-serif;margin-top:4px}
+.dd{font-size:12px;color:#40524d}
+.dg{display:flex;gap:6px;justify-content:center;margin-top:16px;align-items:center}
+.dg .c{flex:1 1 0;max-width:130px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.dg .c button{width:100%;max-width:64px;padding:0}
+.dg .n{font:700 clamp(26px,7vw,38px) "Inter Tight",sans-serif;width:100%;max-width:64px;text-align:center;border:2px solid var(--line);border-radius:12px;padding:4px 0;background:var(--bg)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+.row label{display:flex;gap:8px;align-items:center}
+input[type=text],input[type=number],select{min-height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px}
+.big{font:700 clamp(30px,8vw,46px) "Inter Tight",sans-serif;letter-spacing:.06em}
+.note{font-size:14px;color:var(--mut)}
+.tip{background:var(--g2);border-radius:14px;padding:12px 14px;margin-top:16px;font-size:15px}
+</style>
+<main class="wrap">
+
+<section class="v" id="v-simulador">
+  <h2>Simulador interactivo</h2>
+  <p class="lead">Mueve los dígitos o escribe una lectura y las manecillas se acomodan solas.</p>
+  <div class="meter"><div class="dials" id="simDials"></div></div>
+  <div class="dg" id="simDig"></div>
+  <div class="row">
+    <label>Lectura <input type="text" inputmode="numeric" id="simIn" maxlength="5" style="width:8em"></label>
+    <label>Carátulas <select id="simN"><option>4</option><option selected>5</option></select></label>
+    <label><input type="checkbox" id="simReal" checked style="width:22px;height:22px"> Manecillas realistas</label>
+  </div>
+  <div class="row">
+    <button class="pri" id="simSave">Guardar lectura</button>
+    <button id="simRand">Lectura al azar</button>
+  </div>
+  <p class="tip" id="simTip"></p>
+</section>
+
+<style>
+.res{display:flex;gap:6px;justify-content:center;margin-top:14px}
+.res span{flex:1 1 0;max-width:64px;text-align:center;font:700 28px "Inter Tight",sans-serif;border-radius:12px;padding:6px 0}
+.ok{background:#cdeec0;color:#0f3d12}.bad{background:#ffd5cc;color:#6b1608}
+.score{display:flex;gap:18px;margin:4px 0 14px;font-size:15px;color:var(--mut)}
+.score b{font:700 24px "Inter Tight",sans-serif;color:var(--ink);display:block}
+</style>
+<section class="v" id="v-practica">
+  <h2>Práctica</h2>
+  <p class="lead">Lee el medidor y escribe la lectura. Te digo qué carátulas leíste bien.</p>
+  <div class="score"><div><b id="scA">0</b>aciertos</div><div><b id="scT">0</b>intentos</div><div><b id="scR">0</b>racha</div></div>
+  <div class="meter"><div class="dials" id="prDials"></div></div>
+  <div class="row">
+    <input type="text" inputmode="numeric" id="prIn" maxlength="5" placeholder="Tu lectura" style="width:9em;font-size:22px;font-weight:700">
+    <button class="pri" id="prChk">Revisar</button>
+    <button id="prNew">Otro medidor</button>
+  </div>
+  <div class="row">
+    <label>Nivel <select id="prLvl"><option value="n">Normal</option><option value="t">Con trampas (cerca de números)</option></select></label>
+    <label>Carátulas <select id="prN"><option>4</option><option selected>5</option></select></label>
+  </div>
+  <div id="prOut"></div>
+</section>
+
+<style>
+.cvbox{position:relative;background:var(--card);border:2px dashed var(--line);border-radius:16px;overflow:hidden;min-height:220px;display:grid;place-items:center}
+#cv{width:100%;height:auto;display:none;touch-action:manipulation}
+.ph{padding:30px 20px;text-align:center;color:var(--mut)}
+.steps{display:grid;gap:8px;margin:14px 0;padding:0;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;display:flex;gap:10px;font-size:15px}
+.steps li::before{content:counter(s);flex:none;width:26px;height:26px;border-radius:50%;background:var(--g);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px}
+.filebtn{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.adj{display:flex;gap:6px;justify-content:center;margin-top:8px}
+.adj .c{flex:1 1 0;max-width:130px;display:flex;gap:4px;justify-content:center}
+.adj button{padding:0;flex:1;max-width:44px}
+#scStat{font-weight:600;margin:10px 0 0}
+</style>
+<section class="v" id="v-escanear">
+  <h2>Escanear foto del medidor</h2>
+  <p class="lead">Toma una foto y la app detecta hacia dónde marcan las manecillas y te las dibuja.</p>
+  <ol class="steps">
+    <li>Toma la foto de frente, con buena luz y sin reflejos.</li>
+    <li>Toca el centro de cada carátula, de izquierda a derecha.</li>
+    <li>Revisa las líneas rojas; si alguna quedó mal, ajústala con los botones.</li>
+  </ol>
+  <div class="row" style="margin-top:0">
+    <span class="filebtn"><button class="acc" tabindex="-1">Tomar foto</button><input type="file" accept="image/*" capture="environment" id="fCam" aria-label="Tomar foto"></span>
+    <span class="filebtn"><button tabindex="-1">Elegir de galería</button><input type="file" accept="image/*" id="fGal" aria-label="Elegir de galería"></span>
+    <label>Carátulas <select id="scN"><option>4</option><option selected>5</option></select></label>
+  </div>
+  <p id="scStat" aria-live="polite"></p>
+  <div class="cvbox" style="margin-top:10px"><canvas id="cv"></canvas><div class="ph" id="ph">Aquí aparecerá tu foto</div></div>
+  <div class="row">
+    <button id="scUndo">Quitar último punto</button>
+    <button id="scReset">Reiniciar puntos</button>
+    <label>Tamaño del círculo <input type="range" id="scRad" min="50" max="150" value="100"></label>
+    <label><input type="checkbox" id="scInv" style="width:22px;height:22px"> Invertir sentidos de giro</label>
+  </div>
+  <div id="scOut"></div>
+</section>
+
+<style>
+.rules{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));margin-top:10px}
+.rule{background:var(--card);border-radius:16px;padding:16px}
+.rule h3{font-size:19px;margin-bottom:6px}
+.rule p{margin:0 0 10px;font-size:15px}
+.ex{display:flex;gap:8px;justify-content:center;background:linear-gradient(#dfe5e3,#c6cfcc);border-radius:14px;padding:10px}
+.ex .dw{max-width:100px}
+</style>
+<section class="v" id="v-aprender">
+  <h2>Cómo leer un medidor de carátulas</h2>
+  <p class="lead">Cinco reglas y ya puedes leer cualquier medidor de manecillas.</p>
+  <div class="rules" id="rules"></div>
+</section>
+
+<style>
+.hl{list-style:none;padding:0;margin:14px 0}
+.hl li{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.hl .r{font:700 24px "Inter Tight",sans-serif;letter-spacing:.04em}
+.hl .m{flex:1;font-size:14px;color:var(--mut)}
+.hl .k{font-weight:700;color:var(--g)}
+:root[data-theme=dark] .hl .k{color:var(--lime)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .hl .k{color:var(--lime)}}
+.hl button{min-height:40px;padding:0 12px}
+.conf{display:none;gap:8px;align-items:center;flex-wrap:wrap}
+</style>
+<section class="v" id="v-historial">
+  <h2>Historial y consumo</h2>
+  <p class="lead">Tus lecturas guardadas. El consumo es la diferencia con la lectura anterior.</p>
+  <div class="row" style="margin-top:0">
+    <input type="text" inputmode="numeric" id="hIn" maxlength="6" placeholder="Lectura manual" style="width:10em">
+    <button class="pri" id="hAdd">Agregar</button>
+    <button id="hClr">Borrar todo</button>
+    <span class="conf" id="hConf">¿Seguro? <button class="acc" id="hYes">Sí, borrar</button><button id="hNo">No</button></span>
+  </div>
+  <ul class="hl" id="hList"></ul>
+  <p class="note">Se guarda solo en este navegador.</p>
+</section>
+
+</main>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const mod=(a,m)=>((a%m)+m)%m;
+const lab=n=>Array.from({length:n},(_,i)=>(10**(n-1-i)).toLocaleString('es-MX'));
+// rightmost dial (units) turns clockwise, then alternates
+const dirOf=(i,n,inv=false)=>{let cw=(n-1-i)%2===0;if(inv)cw=!cw;return cw?1:-1};
+
+function dial(v,dir,o={}){
+  const P=Math.PI/180;let s=`<svg viewBox="-50 -50 100 100" class="dial" aria-hidden="true"><circle r="48" fill="#fbfcfb" stroke="#2b3a36" stroke-width="2.5"/>`;
+  for(let t=0;t<50;t++){const a=t*7.2*P,r1=t%5?42.5:39.5;s+=`<line x1="${(Math.sin(a)*r1).toFixed(2)}" y1="${(-Math.cos(a)*r1).toFixed(2)}" x2="${(Math.sin(a)*45.5).toFixed(2)}" y2="${(-Math.cos(a)*45.5).toFixed(2)}" stroke="#2b3a36" stroke-width="${t%5?.6:1.5}"/>`}
+  for(let d=0;d<10;d++){const a=dir*d*36*P;s+=`<text x="${(Math.sin(a)*31).toFixed(2)}" y="${(-Math.cos(a)*31+4.6).toFixed(2)}" text-anchor="middle" font-family="Inter,sans-serif" font-size="13" font-weight="600" fill="#1b2a26">${d}</text>`}
+  const ar=dir>0?'M -14 -20 A 24 24 0 0 1 14 -20':'M 14 -20 A 24 24 0 0 0 -14 -20';
+  const ah=dir>0?'14,-20':'-14,-20';
+  s+=`<path d="${ar}" fill="none" stroke="#8a9a95" stroke-width="1.2"/><circle cx="${ah.split(',')[0]}" cy="-20" r="1.6" fill="#8a9a95"/>`;
+  s+=`<g class="hand" style="transform:rotate(${(dir*v*36).toFixed(2)}deg)"><polygon points="0,-39 3.6,-3 0,10 -3.6,-3" fill="${o.c||'#d62828'}"/></g><circle r="4.6" fill="#2b3a36"/><circle r="1.6" fill="#ccc"/></svg>`;
+  return s;
+}
+const dw=(v,dir,l,extra='')=>`<div class="dw">${dial(v,dir)}<div class="dl">${l}</div><div class="dd">${dir>0?'horario':'antihorario'}</div>${extra}</div>`;
+// continuous hand values from a reading
+function vals(r,n,real){const out=[];for(let i=0;i<n;i++){const k=n-1-i,p=10**k;out.push(real?mod(r/p,10):Math.floor(r/p)%10)}return out}
+
+/* ---------- Simulator ---------- */
+const sim={n:5,dig:[4,2,7,1,5],real:true};
+let simBuilt=0;
+const simR=()=>+sim.dig.join('');
+function simRender(){
+  const n=sim.n,v=vals(simR(),n,sim.real),L=lab(n);
+  if(simBuilt!==n){
+    $('#simDials').innerHTML=v.map((x,i)=>dw(x,dirOf(i,n),L[i])).join('');
+    $('#simDig').innerHTML=sim.dig.map((d,i)=>`<div class="c"><button data-i="${i}" data-s="1" aria-label="Subir ${L[i]}">+</button><div class="n" id="sd${i}">${d}</div><button data-i="${i}" data-s="-1" aria-label="Bajar ${L[i]}">−</button></div>`).join('')+'<span style="font-weight:700">kWh</span>';
+    simBuilt=n;
+  }
+  document.querySelectorAll('#simDials .hand').forEach((h,i)=>h.style.transform=`rotate(${(dirOf(i,n)*v[i]*36).toFixed(2)}deg)`);
+  sim.dig.forEach((d,i)=>{const e=$('#sd'+i);if(e)e.textContent=d});
+  if(document.activeElement!==$('#simIn'))$('#simIn').value=sim.dig.join('');
+  const r=sim.dig.join('');
+  $('#simTip').innerHTML=sim.real
+    ?`Fíjate: cada manecilla avanza un poco según las carátulas de su derecha. La de ${L[0]} está entre ${sim.dig[0]} y ${(sim.dig[0]+1)%10}, por eso se lee <b>${sim.dig[0]}</b>. Lectura: <b>${r} kWh</b>.`
+    :`Modo exacto: cada manecilla apunta justo al número. Lectura: <b>${r} kWh</b>.`;
+}
+$('#simDig').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;sim.dig[i]=mod(sim.dig[i]+ +b.dataset.s,10);simRender()});
+$('#simIn').addEventListener('input',e=>{const s=e.target.value.replace(/\D/g,'').slice(0,sim.n);e.target.value=s;if(!s)return;sim.dig=s.padStart(sim.n,'0').split('').map(Number);simRender()});
+$('#simIn').addEventListener('blur',simRender);
+$('#simN').addEventListener('change',e=>{const n=+e.target.value,r=simR()%(10**n);sim.n=n;sim.dig=String(r).padStart(n,'0').split('').map(Number);$('#simIn').maxLength=n;simRender()});
+$('#simReal').addEventListener('change',e=>{sim.real=e.target.checked;simRender()});
+$('#simRand').addEventListener('click',()=>{sim.dig=sim.dig.map(()=>Math.floor(Math.random()*10));simRender()});
+$('#simSave').addEventListener('click',()=>{addHist(sim.dig.join(''),'Simulador');$('#simSave').textContent='Guardada ✓';setTimeout(()=>$('#simSave').textContent='Guardar lectura',1400)});
+
+/* ---------- Practice ---------- */
+const pr={n:5,ans:'',sc:ls.get('lm_sc',{a:0,t:0,r:0}),done:false};
+function prNew(){
+  const n=pr.n,t=$('#prLvl').value==='t';
+  const d=Array.from({length:n},(_,i)=>t&&i>0&&Math.random()<.55?(Math.random()<.5?9:0):Math.floor(Math.random()*10));
+  if(t&&d.slice(1).every(x=>x!==9))d[n-1-Math.floor(Math.random()*(n-1))]=9;
+  pr.ans=d.join('');pr.done=false;
+  const v=vals(+pr.ans,n,true),L=lab(n);
+  $('#prDials').innerHTML=v.map((x,i)=>dw(x,dirOf(i,n),L[i])).join('');
+  $('#prIn').value='';$('#prIn').maxLength=n;$('#prOut').innerHTML='';
+}
+function prScore(){$('#scA').textContent=pr.sc.a;$('#scT').textContent=pr.sc.t;$('#scR').textContent=pr.sc.r;ls.set('lm_sc',pr.sc)}
+function prCheck(){
+  const g=$('#prIn').value.replace(/\D/g,'');
+  if(!g){$('#prOut').innerHTML='<p class="tip">Escribe tu lectura primero.</p>';return}
+  const n=pr.n,u=g.padStart(n,'0').slice(-n),a=pr.ans,L=lab(n);
+  const ok=u===a;
+  if(!pr.done){pr.sc.t++;if(ok){pr.sc.a++;pr.sc.r++}else pr.sc.r=0;pr.done=true;prScore()}
+  let why=[];
+  for(let i=0;i<n;i++)if(u[i]!==a[i]){
+    const right=i<n-1?a[i+1]:null;
+    why.push(`<li>Carátula ${L[i]}: es <b>${a[i]}</b>, no ${u[i]}.${right!==null&&(a[i+1]==='9'||a[i+1]==='8')?` La manecilla parece estar en ${(+a[i]+1)%10}, pero la carátula de la derecha marca ${right}: todavía no pasa el 0, así que se toma el número anterior.`:` Cuando la manecilla está entre dos números, se toma el menor.`}</li>`);
+  }
+  $('#prOut').innerHTML=`<div class="res">${a.split('').map((c,i)=>`<span class="${u[i]===c?'ok':'bad'}">${u[i]}</span>`).join('')}</div>`+
+   (ok?`<p class="tip"><b>¡Correcto!</b> La lectura es ${a} kWh.</p>`:`<div class="tip"><b>La lectura correcta es ${a} kWh.</b><ul style="margin:6px 0 0;padding-left:20px">${why.join('')}</ul></div>`);
+}
+$('#prChk').addEventListener('click',prCheck);
+$('#prIn').addEventListener('keydown',e=>{if(e.key==='Enter')prCheck()});
+$('#prNew').addEventListener('click',prNew);
+$('#prLvl').addEventListener('change',prNew);
+$('#prN').addEventListener('change',e=>{pr.n=+e.target.value;prNew()});
+
+/* ---------- Scanner ---------- */
+const cv=$('#cv'),cx=cv.getContext('2d',{willReadFrequently:true});
+const sc={n:5,img:null,base:null,pts:[],R:0,ang:null};
+function scStat(t){$('#scStat').textContent=t}
+function loadFile(f){
+  if(!f)return;const u=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{const k=Math.min(1,1200/Math.max(im.width,im.height));cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);
+    cx.drawImage(im,0,0,cv.width,cv.height);sc.base=cx.getImageData(0,0,cv.width,cv.height);sc.img=im;sc.pts=[];sc.ang=null;
+    cv.style.display='block';$('#ph').style.display='none';URL.revokeObjectURL(u);scDraw();scUpd()};
+  im.onerror=()=>scStat('No se pudo abrir la imagen. Prueba con otra foto (JPG o PNG).');
+  im.src=u;
+}
+$('#fCam').addEventListener('change',e=>loadFile(e.target.files[0]));
+$('#fGal').addEventListener('change',e=>loadFile(e.target.files[0]));
+function autoR(){
+  const p=sc.pts;let r;
+  if(p.length>1){let s=0;for(let i=1;i<p.length;i++)s+=Math.hypot(p[i].x-p[i-1].x,p[i].y-p[i-1].y);r=s/(p.length-1)/2*.9}
+  else r=Math.min(cv.width,cv.height)/(2*sc.n)*.9;
+  return r*$('#scRad').value/100;
+}
+function handAngle(p,R){
+  const d=sc.base.data,W=sc.base.width,H=sc.base.height,s=[];
+  for(let a=0;a<360;a+=2){
+    const ra=a*Math.PI/180,sx=Math.sin(ra),sy=-Math.cos(ra);let t0=0,c=0;
+    for(let t=.12;t<=.68;t+=.025){
+      const x=Math.round(p.x+sx*t*R),y=Math.round(p.y+sy*t*R);
+      if(x<0||y<0||x>=W||y>=H)continue;
+      const i=(y*W+x)*4,r=d[i],g=d[i+1],b=d[i+2];
+      t0+=(255-(r*.3+g*.59+b*.11))+Math.max(0,r-(g+b)/2)*.9;c++;
+    }
+    s.push(c?t0/c:0);
+  }
+  let best=0,bv=-1;
+  for(let i=0;i<180;i++){const v=s[mod(i-2,180)]+2*s[mod(i-1,180)]+3*s[i]+2*s[(i+1)%180]+s[(i+2)%180];if(v>bv){bv=v;best=i}}
+  return best*2;
+}
+function angToVal(a,dir){return dir>0?mod(a,360)/36:mod(360-a,360)/36}
+function readDigits(v){const n=v.length,d=[];for(let i=n-1;i>=0;i--){d[i]=i===n-1?Math.floor(v[i]+.05)%10:mod(Math.round(v[i]-v[i+1]/10),10)}return d}
+const inv=()=>$('#scInv').checked;
+function scDetect(){sc.R=autoR();sc.ang=sc.pts.map(p=>handAngle(p,sc.R));scDraw();scOut()}
+function scDraw(){
+  if(!sc.base)return;cx.putImageData(sc.base,0,0);
+  const R=sc.pts.length===sc.n?sc.R:autoR(),lw=Math.max(2,cv.width/300);
+  sc.pts.forEach((p,i)=>{
+    cx.lineWidth=lw;cx.strokeStyle='#00ff9c';cx.beginPath();cx.arc(p.x,p.y,R,0,7);cx.stroke();
+    cx.fillStyle='#00463c';cx.beginPath();cx.arc(p.x,p.y,lw*3,0,7);cx.fill();
+    cx.font=`700 ${Math.max(14,R*.35)}px Inter,sans-serif`;cx.fillStyle='#00ff9c';cx.textAlign='center';cx.fillText(i+1,p.x,p.y-R-lw*3);
+    if(sc.ang){const a=sc.ang[i]*Math.PI/180;cx.strokeStyle='#ff2d2d';cx.lineWidth=lw*2.2;cx.lineCap='round';cx.beginPath();cx.moveTo(p.x,p.y);cx.lineTo(p.x+Math.sin(a)*R*.8,p.y-Math.cos(a)*R*.8);cx.stroke()}
+  });
+}
+function scUpd(){
+  if(!sc.base){scStat('');return}
+  const k=sc.pts.length;
+  scStat(k<sc.n?`Toca el centro de la carátula ${k+1} de ${sc.n} (${lab(sc.n)[k]}).`:'Listo. Revisa las líneas rojas sobre tu foto y el dibujo de abajo.');
+  if(k<sc.n){$('#scOut').innerHTML=''}
+}
+cv.addEventListener('click',e=>{
+  if(!sc.base||sc.pts.length>=sc.n)return;
+  const r=cv.getBoundingClientRect();sc.pts.push({x:(e.clientX-r.left)*cv.width/r.width,y:(e.clientY-r.top)*cv.height/r.height});
+  sc.ang=null;if(sc.pts.length===sc.n)scDetect();else scDraw();scUpd();
+});
+$('#scUndo').addEventListener('click',()=>{sc.pts.pop();sc.ang=null;scDraw();scUpd()});
+$('#scReset').addEventListener('click',()=>{sc.pts=[];sc.ang=null;scDraw();scUpd()});
+$('#scRad').addEventListener('input',()=>{if(sc.pts.length===sc.n)scDetect();else scDraw()});
+$('#scInv').addEventListener('change',()=>{if(sc.ang)scOut()});
+$('#scN').addEventListener('change',e=>{sc.n=+e.target.value;sc.pts=[];sc.ang=null;scDraw();scUpd()});
+function scOut(){
+  const n=sc.n,L=lab(n),v=sc.ang.map((a,i)=>angToVal(a,dirOf(i,n,inv()))),d=readDigits(v),r=d.join('');
+  sc.last=r;
+  $('#scOut').innerHTML=`<p class="note" style="margin:18px 0 4px">Lectura detectada</p><div class="big">${r} <span style="font-size:.5em">kWh</span></div>
+  <p class="note" style="margin:14px 0 8px">Dibujo de dónde marcan las manecillas</p>
+  <div class="meter"><div class="dials">${v.map((x,i)=>dw(x,dirOf(i,n,inv()),L[i],`<div style="font:700 20px 'Inter Tight',sans-serif">${d[i]}</div>`)).join('')}</div></div>
+  <div class="adj" id="scAdj">${v.map((_,i)=>`<div class="c"><button data-i="${i}" data-s="-6" aria-label="Girar ${L[i]} a la izquierda">↺</button><button data-i="${i}" data-s="6" aria-label="Girar ${L[i]} a la derecha">↻</button></div>`).join('')}</div>
+  <p class="note" style="text-align:center">Si una manecilla quedó mal, gírala con ↺ ↻</p>
+  <div class="row"><button class="pri" id="scSave">Guardar lectura</button><button id="scSim">Ver en el simulador</button></div>`;
+}
+$('#scOut').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.id==='scSave'){addHist(sc.last,'Foto');b.textContent='Guardada ✓';return}
+  if(b.id==='scSim'){sim.n=sc.n;$('#simN').value=sc.n;sim.dig=sc.last.split('').map(Number);sim.real=true;$('#simReal').checked=true;location.hash='simulador';simRender();return}
+  if(b.dataset.i!==undefined){const i=+b.dataset.i;sc.ang[i]=mod(sc.ang[i]+ +b.dataset.s,360);scDraw();scOut()}
+});
+
+/* ---------- Learn ---------- */
+const R5=[
+ {h:'1. Lee de izquierda a derecha',p:'Empieza por la carátula de las decenas de millar y termina en la de unidades. Cada carátula te da un dígito.',ex:[[4.3,1,'10,000'],[2.7,-1,'1,000']]},
+ {h:'2. Mira el sentido de giro',p:'Las carátulas alternan: una gira como reloj (horario) y la siguiente al revés (antihorario). Los números están acomodados al revés en las antihorarias.',ex:[[3.4,1,'horario'],[3.4,-1,'antihorario']]},
+ {h:'3. Entre dos números, el menor',p:'Si la manecilla está entre dos números, toma el más chico. Entre 3 y 4 se lee 3. Ojo: entre 9 y 0 se lee 9.',ex:[[3.5,1,'se lee 3'],[9.5,1,'se lee 9']]},
+ {h:'4. ¿Justo en un número? Mira la de la derecha',p:'Si la manecilla parece estar exacto en un número, revisa la carátula de su derecha. Si esa todavía no pasa el 0 (marca 8 o 9), toma el número anterior.',ex:[[4.96,1,'parece 5 → 4'],[9.6,-1,'aún no pasa 0']]},
+ {h:'5. Consumo = actual − anterior',p:'Resta la lectura del periodo anterior a la de hoy. Ejemplo: 42,715 − 42,380 = 335 kWh consumidos.',ex:[[2,1,'kWh'],[7,-1,'kWh']]}
+];
+$('#rules').innerHTML=R5.map(r=>`<div class="rule"><h3>${r.h}</h3><p>${r.p}</p><div class="ex">${r.ex.map(e=>dw(e[0],e[1],e[2])).join('')}</div></div>`).join('');
+
+/* ---------- History ---------- */
+let H=ls.get('lm_hist',[]);
+function addHist(r,src){if(!r)return;H.push({t:Date.now(),r:String(r),s:src});ls.set('lm_hist',H);hRender()}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function hRender(){
+  if(!H.length){$('#hList').innerHTML='<li class="note">Aún no guardas lecturas. Guarda una desde el simulador o el escáner.</li>';return}
+  $('#hList').innerHTML=H.map((h,i)=>{const p=H[i-1],c=p?(+h.r)-(+p.r):null;
+    return `<li><span class="r">${esc(h.r)}</span><span class="m">${esc(new Date(h.t).toLocaleString('es-MX',{dateStyle:'medium',timeStyle:'short'}))} · ${esc(h.s)}${c!==null?`<br><span class="k">${c>=0?'+':''}${c.toLocaleString('es-MX')} kWh</span> desde la anterior`:''}</span><button data-d="${i}" aria-label="Borrar">Borrar</button></li>`}).reverse().join('');
+}
+$('#hList').addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(!b)return;H.splice(+b.dataset.d,1);ls.set('lm_hist',H);hRender()});
+$('#hAdd').addEventListener('click',()=>{const v=$('#hIn').value.replace(/\D/g,'');if(v){addHist(v,'Manual');$('#hIn').value=''}});
+$('#hClr').addEventListener('click',()=>{$('#hConf').style.display='flex'});
+$('#hNo').addEventListener('click',()=>{$('#hConf').style.display='none'});
+$('#hYes').addEventListener('click',()=>{H=[];ls.set('lm_hist',H);$('#hConf').style.display='none';hRender()});
+
+/* ---------- Routing ---------- */
+const views=['simulador','practica','escanear','aprender','historial'];
+function route(){
+  const h=location.hash.slice(1),v=views.includes(h)?h:'simulador';
+  views.forEach(x=>$('#v-'+x).classList.toggle('on',x===v));
+  document.querySelectorAll('#nav a').forEach(a=>{if(a.getAttribute('href')==='#'+v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+}
+addEventListener('hashchange',route);
+route();simRender();prNew();prScore();hRender();
+}
+</script>
+</body>
+</html>

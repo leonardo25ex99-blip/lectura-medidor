@@ -55,6 +55,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == R.id.practicar) {
+            startActivity(Intent(this, PracticaActivity::class.java))
+            return true
+        }
         if (item.itemId == R.id.exportar) {
             exportar()
             return true

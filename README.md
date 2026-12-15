@@ -6,6 +6,7 @@ App Android para registrar lecturas de medidores (luz, agua, gas).
 - Foto del medidor como evidencia de cada lectura
 - "Leer de la foto": OCR sin internet que detecta los números y propone la lectura
 - Aviso si la lectura es menor que la anterior
+- "Practicar lectura": simulador de carátulas (escribes la lectura y las manecillas se acomodan), práctica con calificación, escáner de foto que detecta las manecillas y las dibuja, guía e historial
 - Fecha y hora editables, notas, exportar todo a CSV (Excel)
 
 ## Compilar
