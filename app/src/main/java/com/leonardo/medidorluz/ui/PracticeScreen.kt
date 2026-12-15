@@ -1,7 +1,11 @@
 package com.leonardo.medidorluz.ui
 
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,9 +55,31 @@ import kotlin.random.Random
 @Composable
 fun PracticeScreen(repo: HistoryRepo, tab: Int, onTab: (Int) -> Unit, onOpenCamera: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = tab) {
-            listOf("Aprender", "Simulador", "Escanear foto").forEachIndexed { i, t ->
-                Tab(selected = tab == i, onClick = { onTab(i) }, text = { Text(t, maxLines = 1) })
+        Row(
+            Modifier
+                .padding(start = 16.dp, end = 16.dp, top = 14.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color(0xFFE1E8E4))
+                .padding(4.dp)
+        ) {
+            listOf("Aprender", "Simulador", "Escanear").forEachIndexed { i, t ->
+                val sel = tab == i
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (sel) Color.White else Color.Transparent)
+                        .clickable { onTab(i) }
+                        .padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        t, maxLines = 1, fontSize = 14.sp,
+                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                        color = if (sel) AzulOscuro else Color(0xFF5B6B63)
+                    )
+                }
             }
         }
         when (tab) {
@@ -68,11 +94,11 @@ fun PracticeScreen(repo: HistoryRepo, tab: Int, onTab: (Int) -> Unit, onOpenCame
 fun SectionCard(content: @Composable () -> Unit) {
     Card(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
-        Column(Modifier.padding(14.dp)) { content() }
+        Column(Modifier.padding(16.dp)) { content() }
     }
 }
 

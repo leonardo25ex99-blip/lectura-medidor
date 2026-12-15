@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
@@ -73,10 +75,16 @@ fun HomeScreen(
     ) {
         Card(
             Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = Azul)
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
         ) {
-            Column(Modifier.padding(16.dp)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Brush.linearGradient(listOf(Azul, VerdeClaro)))
+                    .padding(20.dp)
+            ) {
                 Text("Última lectura", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp)
                 if (last != null) {
                     Text("${DialMath.format(last.kwh)} kWh", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold)
@@ -115,18 +123,26 @@ fun HomeScreen(
 private fun QuickAction(title: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
     Card(
         modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(vertical = 18.dp, horizontal = 8.dp),
+                .padding(vertical = 20.dp, horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(icon, null, tint = Azul, modifier = Modifier.size(34.dp))
-            Spacer(Modifier.height(6.dp))
+            Box(
+                Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFD7EFE3)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, null, tint = Azul, modifier = Modifier.size(30.dp))
+            }
+            Spacer(Modifier.height(10.dp))
             Text(title, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
         }
     }

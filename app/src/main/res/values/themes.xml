@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_bg">#1E63B5</color>
-    <color name="fondo">#F4F6F9</color>
+    <color name="ic_bg">#0B7A4B</color>
+    <color name="fondo">#F2F5F3</color>
     <style name="Theme.MedidorLuz" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#1E63B5</item>
+        <item name="android:statusBarColor">#06402A</item>
         <item name="android:windowBackground">@color/fondo</item>
     </style>
 </resources>
