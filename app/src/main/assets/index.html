@@ -108,13 +108,14 @@ header .aj{background:rgba(255,255,255,.16);color:#fff;flex:none}
 <section class="tools">
  <div class="wrap">
   <div class="row">
-   <input id="q" type="search" placeholder="Buscar alumno o papá/mamá" aria-label="Buscar">
+   <input id="q" type="search" placeholder="Buscar alumno o tutor" aria-label="Buscar">
    <select id="fMae" aria-label="Filtrar por maestra" hidden></select>
    <select id="fGrado" aria-label="Filtrar por grado" hidden><option value="">Todos los grados</option></select>
    <select id="fEstado" aria-label="Filtrar por estado"><option value="">Todos los estados</option><option value="pagado">Pagado</option><option value="anticipo">Con anticipo</option><option value="sin">Sin pago</option></select>
   </div>
   <div class="acts">
    <button class="primary" id="bNew">+ Registrar alumno</button>
+   <button id="bLista">Subir lista Excel</button>
    <button class="dark" id="bXls">Descargar Excel</button>
    <button id="bCopy">Copiar tabla</button>
   </div>
@@ -143,8 +144,8 @@ header .aj{background:rgba(255,255,255,.16);color:#fff;flex:none}
 </style>
 <main class="wrap">
  <div class="cols">
-  <section class="col" style="--c:var(--boy)"><h3>Niños <small id="cB"></small></h3><div class="list" id="lB"></div></section>
   <section class="col" style="--c:var(--girl)"><h3>Niñas <small id="cG"></small></h3><div class="list" id="lG"></div></section>
+  <section class="col" style="--c:var(--boy)"><h3>Niños <small id="cB"></small></h3><div class="list" id="lB"></div></section>
  </div>
 </main>
 
@@ -183,6 +184,7 @@ header .aj{background:rgba(255,255,255,.16);color:#fff;flex:none}
 <div class="full-screen" id="scr"><div class="setup" id="scrBox"></div></div>
 <div class="toast" id="toast"></div>
 <input type="file" id="fFile" accept="application/json,.json,text/plain" hidden>
+<input type="file" id="fLista" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
 
 <script src="xlsx.full.min.js"></script>
 <script>
@@ -225,7 +227,8 @@ function guardarArchivo(data64,nombre,mime){if(A&&A.guardarArchivo)A.guardarArch
 const fname=s=>s.replace(/°/g,'o').replace(/[^\p{L}\p{N} ._-]/gu,'').replace(/\s+/g,' ').trim();
 
 /* ---------- guardado ---------- */
-function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'{}');S.cfg=d.cfg||null;S.eventos=d.eventos||[];S.alumnos=d.alumnos||[];S.maestras=d.maestras||{}}catch(e){}}
+function migrar(a){if(a.tutor===undefined&&(a.madre||a.padre)){a={...a,tutor:[a.madre,a.padre].filter(Boolean).join(' / ')}}if('madre'in a||'padre'in a){a={...a};delete a.madre;delete a.padre}return a}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'{}');S.cfg=d.cfg||null;S.eventos=d.eventos||[];S.alumnos=(d.alumnos||[]).map(migrar);S.maestras=d.maestras||{}}catch(e){}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify({v:2,cfg:S.cfg,eventos:S.eventos,alumnos:S.alumnos,maestras:S.maestras}))}catch(e){toast('No se pudo guardar')}}
 function put(col,obj){const i=S[col].findIndex(x=>x.id===obj.id);if(i<0)S[col].push(obj);else S[col][i]=obj;save();render()}
 function del(col,id){S[col]=S[col].filter(x=>x.id!==id);save();render()}
@@ -293,7 +296,7 @@ function eventosVisibles(){
 function base(){const adm=isAdm();return S.alumnos.filter(a=>(adm||a.maestraId===me().id)&&(S.ev==='all'||evKey(evOf(a))===S.ev)&&(!S.mae||a.maestraId===S.mae))}
 function filtered(){
  const q=norm($('q').value),g=$('fGrado').value,e=$('fEstado').value;
- return base().filter(a=>(!g||a.grado===g)&&(!e||estado(a)===e)&&(!q||norm([a.nombre,a.madre,a.padre].join(' ')).includes(q))).sort(sortK);
+ return base().filter(a=>(!g||a.grado===g)&&(!e||estado(a)===e)&&(!q||norm([a.nombre,a.tutor].join(' ')).includes(q))).sort(sortK);
 }
 function render(){
  if(!tieneRol()){inicio();return}
@@ -313,28 +316,28 @@ function render(){
  let sub='';
  if(!S.eventos.length)sub=adm?'Importa el archivo que te manda cada maestra':'Toca “+ Evento” para elegir el tipo de evento (Posada, Graduación…) y su cuota';
  else if(sel){const L=sel.lista.filter(e=>!S.mae||e.maestraId===S.mae);const c=new Set(L.map(e=>cuota(e,'nino')+'|'+cuota(e,'nina')));
-  if(c.size===1){const e=L[0];sub=`Cuota niño ${mx(cuota(e,'nino'))} · niña ${mx(cuota(e,'nina'))}`+(e.fecha?` · Evento ${fdate(e.fecha)}`:'')+(e.limite?` · Pagar antes del ${fdate(e.limite)}`:'')}
+  if(c.size===1){const e=L[0];sub=`Cuota niña ${mx(cuota(e,'nina'))} · niño ${mx(cuota(e,'nino'))}`+(e.fecha?` · Evento ${fdate(e.fecha)}`:'')+(e.limite?` · Pagar antes del ${fdate(e.limite)}`:'')}
   else sub='Las cuotas cambian según el grupo';}
  else sub='Elige un evento arriba para ver su cobranza';
  $('hSub').textContent=sub;
  const pc=v=>esp?v/esp*100:0;
  $('hBar').innerHTML=`<i style="width:${pc(cob)}%;background:var(--ok)"></i><i style="width:${pc(pend)}%;background:var(--mid)"></i>`;
- $('kpis').innerHTML=[[B.filter(a=>a.sexo==='nino').length,'Niños'],[B.filter(a=>a.sexo==='nina').length,'Niñas'],[cnt('pagado'),'Pagaron completo'],[cnt('anticipo'),'Con anticipo'],[cnt('sin'),'Sin pago'],[mx(esp-cob),'Falta por cobrar']].map(([b,s])=>`<div class="kpi"><b>${esc(b)}</b><span>${s}</span></div>`).join('');
+ $('kpis').innerHTML=[[B.filter(a=>a.sexo==='nina').length,'Niñas'],[B.filter(a=>a.sexo==='nino').length,'Niños'],[cnt('pagado'),'Pagaron completo'],[cnt('anticipo'),'Con anticipo'],[cnt('sin'),'Sin pago'],[mx(esp-cob),'Falta por cobrar']].map(([b,s])=>`<div class="kpi"><b>${esc(b)}</b><span>${s}</span></div>`).join('');
  const mine=sel&&!adm?sel.lista[0]:null;
  $('evtools').innerHTML=mine?`<button data-editev="${esc(mine.id)}">Editar evento y cuotas</button>`:'';
  $('sendBox').innerHTML=adm?'':`<div class="send"><div><b>Enviar al administrador</b><span class="note">${S.cfg.enviado?'Último envío: '+fdt(S.cfg.enviado):'Aún no lo has enviado'}</span></div><button id="bSend">Enviar archivo</button></div>`;
  // maestras (admin)
  $('maeSec').hidden=!adm;$('fMae').hidden=!adm;$('fGrado').hidden=!adm;
- $('bNew').hidden=adm;
+ $('bNew').hidden=adm;$('bLista').hidden=adm;
  if(adm){
   const ms=Object.entries(S.maestras).sort((a,b)=>gIdx(a[1].grado)-gIdx(b[1].grado)||String(a[1].grupo).localeCompare(b[1].grupo));
   $('mgrid').innerHTML=ms.length?ms.map(([id,m])=>{const L=S.alumnos.filter(a=>a.maestraId===id&&(S.ev==='all'||evKey(evOf(a))===S.ev));const e=L.reduce((s,a)=>s+costo(a),0),c=L.reduce((s,a)=>s+Math.min(pagado(a),costo(a)||pagado(a)),0);
-   return `<button class="mcard ${S.mae===id?'on':''}" data-mae="${esc(id)}"><div class="n">${esc(m.nombre)}</div><div class="m">${esc(m.grado)} ${esc(m.grupo)} · ${pl(L.filter(a=>a.sexo==='nino').length,'niño','niños')}, ${pl(L.filter(a=>a.sexo==='nina').length,'niña','niñas')}</div>
+   return `<button class="mcard ${S.mae===id?'on':''}" data-mae="${esc(id)}"><div class="n">${esc(m.nombre)}</div><div class="m">${esc(m.grado)} ${esc(m.grupo)} · ${pl(L.filter(a=>a.sexo==='nina').length,'niña','niñas')}, ${pl(L.filter(a=>a.sexo==='nino').length,'niño','niños')}</div>
    <div class="pbar"><i style="width:${e?c/e*100:0}%;background:var(--ok)"></i></div><div class="row"><span><b>${mx(c)}</b> de ${mx(e)}</span><span>Actualizado ${esc(fdt(m.recibido))}</span></div></button>`}).join(''):'<div class="empty">Todavía no importas archivos de maestras</div>';
   const cur=$('fMae').value;$('fMae').innerHTML='<option value="">Todas las maestras</option>'+ms.map(([id,m])=>`<option value="${esc(id)}">${esc(m.nombre)} (${esc(m.grado)} ${esc(m.grupo)})</option>`).join('');$('fMae').value=S.mae||cur&&S.mae||'';
  }
  const L=filtered();
- for(const[sx,l,c]of[['nino','lB','cB'],['nina','lG','cG']]){
+ for(const[sx,l,c]of[['nina','lG','cG'],['nino','lB','cB']]){
   const arr=L.filter(a=>a.sexo===sx);
   $(c).textContent=arr.length+(arr.length===1?' alumno':' alumnos');
   $(l).innerHTML=arr.length?arr.map(card).join(''):`<div class="empty">${base().length?'Nadie con estos filtros':(sx==='nino'?'Aún no hay niños registrados':'Aún no hay niñas registradas')}</div>`;
@@ -343,7 +346,7 @@ function render(){
 function waNum(t){let d=String(t||'').replace(/\D/g,'');if(d.length===10)d='52'+d;return d}
 function waMsg(a,ult){
  const ev=evOf(a),p=pagado(a),c=costo(a),st=estado(a),m=maeOf(a);
- let t=`Hola${a.madre||a.padre?' '+(a.madre||a.padre):''} 👋\nComprobante de pago — ${ev?ev.nombre:'Evento'}\nAlumno(a): ${a.nombre} (${a.grado}${a.grupo?' '+a.grupo:''})\n`;
+ let t=`Hola${a.tutor?' '+a.tutor:''} 👋\nComprobante de pago — ${ev?ev.nombre:'Evento'}\nAlumno(a): ${a.nombre} (${a.grado}${a.grupo?' '+a.grupo:''})\n`;
  if(m)t+=`Maestra: ${m.nombre}\n`;
  if(ult)t+=`Abono recibido: ${mx(ult.monto)} el ${fdate(ult.fecha)}\n`;
  t+=`Total pagado: ${mx(p)} de ${mx(c)}\n`;
@@ -355,7 +358,7 @@ function card(a){
  const p=pagado(a),c=costo(a),st=estado(a),ev=evOf(a),ab=a.abonos||[],ult=ab[ab.length-1],link=waLink(a,ult),adm=isAdm();
  const extra=[S.ev==='all'&&ev?ev.nombre:'',adm&&!S.mae&&maeOf(a)?'Mtra. '+maeOf(a).nombre:''].filter(Boolean).join(' · ');
  return `<article class="kid"><div class="h"><div><div class="n">${esc(a.nombre)}</div><div class="m">${esc(a.grado)}${a.grupo?' “'+esc(a.grupo)+'”':''}${extra?' · '+esc(extra):''}</div></div><span class="chip ${st}">${ETQ[st]}</span></div>
- <div class="m">${esc([a.madre,a.padre].filter(Boolean).join(' y ')||'Sin nombre de padres')}${a.whatsapp?' · '+esc(a.whatsapp):''}</div>
+ <div class="m">Tutor: ${esc(a.tutor||'—')}${a.whatsapp?' · '+esc(a.whatsapp):''}</div>
  <div class="pbar"><i style="width:${c?Math.min(100,p/c*100):0}%"></i></div>
  <div class="money"><span>Pagado <b>${mx(p)}</b> de ${mx(c)}</span><span>${st==='pagado'?'Sin saldo':'Debe <b>'+mx(Math.max(0,c-p))+'</b>'}</span></div>
  <div class="m">Inscrito ${fdate(a.inscripcion)}${ult?' · Último abono '+fdate(ult.fecha):''}</div>
@@ -373,13 +376,13 @@ function evForm(ev){
  const cn=ev.costoNino??ev.costo??'',ca=ev.costoNina??ev.costo??'';
  open(`<h3>${ev.id?'Editar evento':'Nuevo evento'}</h3><form id="fEv"><div class="grid">
  <div class="full"><label>Tipo de evento<input name="nombre" required value="${esc(ev.nombre)}" list="sug" placeholder="Posada ${new Date().getFullYear()}"></label><datalist id="sug">${TIPOS.map(s=>`<option value="${s} ${new Date().getFullYear()}">`).join('')}</datalist></div>
- <div><label style="color:var(--boy)">Cuota niño ($)<input name="costoNino" id="cN" type="number" min="0" step="0.01" inputmode="decimal" required value="${esc(cn)}"></label></div>
  <div><label style="color:var(--girl)">Cuota niña ($)<input name="costoNina" id="cA" type="number" min="0" step="0.01" inputmode="decimal" required value="${esc(ca)}"></label></div>
+ <div><label style="color:var(--boy)">Cuota niño ($)<input name="costoNino" id="cN" type="number" min="0" step="0.01" inputmode="decimal" required value="${esc(cn)}"></label></div>
  <div><label>Fecha del evento<input name="fecha" type="date" value="${esc(ev.fecha)}"></label></div>
  <div><label>Fecha límite de pago<input name="limite" type="date" value="${esc(ev.limite)}"></label></div></div>
  <p class="note">Si la cuota es igual para todos, pon la misma cantidad en las dos.</p><div class="err" id="evErr"></div>
  <div class="foot">${ev.id?`<button type="button" data-delev="${esc(ev.id)}" style="margin-right:auto;color:var(--no)">Eliminar</button>`:''}<button type="button" data-close>Cancelar</button><button class="primary">Guardar</button></div></form>`);
- let tocado=!!ev.id;$('cA').addEventListener('input',()=>tocado=true);$('cN').addEventListener('input',()=>{if(!tocado)$('cA').value=$('cN').value});
+ let tocado=!!ev.id;$('cN').addEventListener('input',()=>tocado=true);$('cA').addEventListener('input',()=>{if(!tocado)$('cN').value=$('cA').value});
  $('fEv').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const nombre=f.get('nombre').trim();
   if(S.eventos.some(x=>x.id!==ev.id&&x.maestraId===me().id&&norm(x.nombre)===norm(nombre))){$('evErr').textContent='Ya tienes un evento con ese nombre';return}
   const o={id:ev.id||uid(),maestraId:me().id,nombre,costoNino:Number(f.get('costoNino')),costoNina:Number(f.get('costoNina')),fecha:f.get('fecha'),limite:f.get('limite')};
@@ -389,25 +392,24 @@ function kidForm(a){
  const mis=S.eventos.filter(e=>e.maestraId===me().id);
  if(!mis.length){toast('Primero crea un evento');evForm();return}
  const def=mis.find(e=>evKey(e)===S.ev)||mis[0];
- a=a||{id:'',nombre:'',sexo:'',madre:'',padre:'',whatsapp:'',inscripcion:today(),evento:def.id,abonos:[]};
+ a=a||{id:'',nombre:'',sexo:'',tutor:'',whatsapp:'',inscripcion:today(),evento:def.id,abonos:[]};
  const m=me();
  open(`<h3>${a.id?'Editar alumno':'Registrar alumno'}</h3><form id="fK"><div class="grid">
  <div class="full"><label>Nombre del alumno(a)<input name="nombre" required value="${esc(a.nombre)}" autocomplete="off"></label></div>
- <div class="full"><label>Es</label><div class="seg"><label><input type="radio" name="sexo" value="nino" required ${a.sexo==='nino'?'checked':''}><span class="b">Niño</span></label><label><input type="radio" name="sexo" value="nina" ${a.sexo==='nina'?'checked':''}><span class="g">Niña</span></label></div></div>
+ <div class="full"><label>Es</label><div class="seg"><label><input type="radio" name="sexo" value="nina" required ${a.sexo==='nina'?'checked':''}><span class="g">Niña</span></label><label><input type="radio" name="sexo" value="nino" ${a.sexo==='nino'?'checked':''}><span class="b">Niño</span></label></div></div>
  <div class="full"><label>Grado y grupo</label><div class="fixed">${esc(m.grado)} ${esc(m.grupo)} · Mtra. ${esc(m.nombre)}</div></div>
  <div class="full"><label>Evento<select name="evento" id="kEv" required>${mis.map(e=>`<option value="${esc(e.id)}" ${a.evento===e.id?'selected':''}>${esc(e.nombre)}</option>`).join('')}</select></label><div class="note" id="kCuota"></div></div>
- <div><label>Nombre de la mamá<input name="madre" value="${esc(a.madre)}"></label></div>
- <div><label>Nombre del papá<input name="padre" value="${esc(a.padre)}"></label></div>
+ <div class="full"><label>Nombre del tutor<input name="tutor" value="${esc(a.tutor)}" autocomplete="off"></label></div>
  <div><label>WhatsApp (10 dígitos)<input name="whatsapp" type="tel" inputmode="tel" value="${esc(a.whatsapp)}" placeholder="81 1234 5678"></label></div>
  <div><label>Fecha de inscripción<input name="inscripcion" type="date" required value="${esc(a.inscripcion)}"></label></div>
  ${a.id?'':`<div class="full"><label>Anticipo al inscribirse (opcional)<input name="anticipo" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label></div>`}
  </div><div class="err" id="kErr"></div>
  <div class="foot">${a.id?`<button type="button" data-delkid="${esc(a.id)}" style="margin-right:auto;color:var(--no)">Eliminar</button>`:''}<button type="button" data-close>Cancelar</button><button class="primary">Guardar</button></div></form>`);
- const showC=()=>{const e=S.eventos.find(x=>x.id===$('kEv').value),sx=($('fK').querySelector('[name=sexo]:checked')||{}).value;$('kCuota').textContent=e?(sx?`Cuota para ${sx==='nina'?'niña':'niño'}: ${mx(cuota(e,sx))}`:`Cuota niño ${mx(cuota(e,'nino'))} · niña ${mx(cuota(e,'nina'))}`):''};
+ const showC=()=>{const e=S.eventos.find(x=>x.id===$('kEv').value),sx=($('fK').querySelector('[name=sexo]:checked')||{}).value;$('kCuota').textContent=e?(sx?`Cuota para ${sx==='nina'?'niña':'niño'}: ${mx(cuota(e,sx))}`:`Cuota niña ${mx(cuota(e,'nina'))} · niño ${mx(cuota(e,'nino'))}`):''};
  $('fK').addEventListener('change',showC);showC();
  $('fK').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);
   const w=String(f.get('whatsapp')).replace(/\D/g,'');if(w&&w.length<10){$('kErr').textContent='El WhatsApp debe tener 10 dígitos';return}
-  const o={...a,id:a.id||uid(),maestraId:m.id,nombre:f.get('nombre').trim(),sexo:f.get('sexo'),grado:m.grado,grupo:m.grupo,evento:f.get('evento'),madre:f.get('madre').trim(),padre:f.get('padre').trim(),whatsapp:f.get('whatsapp').trim(),inscripcion:f.get('inscripcion'),abonos:[...(a.abonos||[])]};
+  const o={...a,id:a.id||uid(),maestraId:m.id,nombre:f.get('nombre').trim(),sexo:f.get('sexo'),grado:m.grado,grupo:m.grupo,evento:f.get('evento'),tutor:f.get('tutor').trim(),whatsapp:f.get('whatsapp').trim(),inscripcion:f.get('inscripcion'),abonos:[...(a.abonos||[])]};
   delete o.costo;
   if(!a.id){const an=Number(f.get('anticipo')||0);if(an>0)o.abonos.push({id:uid(),monto:an,fecha:o.inscripcion,nota:'Anticipo de inscripción',reg:new Date().toISOString()})}
   put('alumnos',o);
@@ -436,13 +438,13 @@ function recibo(a,ab){
 function detalle(a){
  const ab=a.abonos||[],ev=evOf(a),link=waLink(a,ab[ab.length-1]),adm=isAdm();
  open(`<h3>${esc(a.nombre)}</h3>
- <p class="note">${a.sexo==='nina'?'Niña':'Niño'} · ${esc(a.grado)} ${esc(a.grupo)} · Mtra. ${esc(maeOf(a)?.nombre||'—')} · ${esc(ev?.nombre||'')} · Inscrito ${fdate(a.inscripcion)}<br>Mamá: ${esc(a.madre||'—')} · Papá: ${esc(a.padre||'—')} · WhatsApp: ${esc(a.whatsapp||'—')}</p>
+ <p class="note">${a.sexo==='nina'?'Niña':'Niño'} · ${esc(a.grado)} ${esc(a.grupo)} · Mtra. ${esc(maeOf(a)?.nombre||'—')} · ${esc(ev?.nombre||'')} · Inscrito ${fdate(a.inscripcion)}<br>Tutor: ${esc(a.tutor||'—')} · WhatsApp: ${esc(a.whatsapp||'—')}</p>
  <p><b>${mx(pagado(a))}</b> pagado de ${mx(costo(a))} · <span class="chip ${estado(a)}">${ETQ[estado(a)]}</span></p>
  <table class="hist"><thead><tr><th>Fecha</th><th>Monto</th><th>Nota</th>${adm?'':'<th></th>'}</tr></thead><tbody>
  ${ab.length?ab.map(x=>`<tr><td>${fdate(x.fecha)}</td><td>${mx(x.monto)}</td><td>${esc(x.nota)}</td>${adm?'':`<td><button data-delab="${esc(x.id)}" data-kid="${esc(a.id)}">Quitar</button></td>`}</tr>`).join(''):'<tr><td colspan="4">Sin abonos todavía</td></tr>'}
  </tbody></table>
  ${adm?'<p class="note">Como administrador solo ves la información. Los cambios los hace la maestra y te reenvía su archivo.</p>':''}
- <div class="foot">${adm?'<button data-close>Cerrar</button>':`<button data-editkid="${esc(a.id)}" style="margin-right:auto">Editar datos</button>`}${link?`<a class="wa" href="${esc(link)}" target="_blank" rel="noopener">WhatsApp</a>`:''}${adm?'':`<button style="background:var(--boy);color:#fff" data-abonar="${esc(a.id)}">+ Abono</button>`}</div>`);
+ <div class="foot">${adm?'<button data-close>Cerrar</button>':`<button data-editkid="${esc(a.id)}">Editar datos</button><button data-gen="${esc(a.id)}" style="margin-right:auto">Cambiar a ${a.sexo==='nina'?'niño':'niña'}</button>`}${link?`<a class="wa" href="${esc(link)}" target="_blank" rel="noopener">WhatsApp</a>`:''}${adm?'':`<button data-close>Cerrar</button><button style="background:var(--boy);color:#fff" data-abonar="${esc(a.id)}">+ Abono</button>`}</div>`);
 }
 function confirmar(txt,fn,ok){
  open(`<h3>¿Seguro?</h3><p>${esc(txt)}</p><div class="foot"><button data-close>Cancelar</button><button id="okDel" style="background:var(--no);color:#fff">${esc(ok||'Sí, eliminar')}</button></div>`);
@@ -489,12 +491,12 @@ function importarTexto(txt){
  // respaldo completo
  if(!Array.isArray(d.alumnos)||!Array.isArray(d.eventos)){toast('Archivo no válido');return}
  confirmar(`Se reemplazará todo lo de este teléfono por el respaldo del ${fdate(d.fecha)} (${d.alumnos.length} alumnos, ${d.eventos.length} eventos).`,()=>{
-  S.eventos=d.eventos;S.alumnos=d.alumnos;S.maestras=d.maestras||{};if(d.cfg)S.cfg={...d.cfg,rol:S.cfg.rol};S.ev='all';S.mae='';save();render();toast('Respaldo restaurado')},'Sí, restaurar');
+  S.eventos=d.eventos;S.alumnos=d.alumnos.map(migrar);S.maestras=d.maestras||{};if(d.cfg)S.cfg={...d.cfg,rol:S.cfg.rol};S.ev='all';S.mae='';save();render();toast('Respaldo restaurado')},'Sí, restaurar');
 }
 function mezclar(d){
  const m=d.maestra;
  S.eventos=S.eventos.filter(e=>e.maestraId!==m.id).concat(d.eventos.map(e=>({...e,maestraId:m.id})));
- S.alumnos=S.alumnos.filter(a=>a.maestraId!==m.id).concat(d.alumnos.map(a=>({...a,maestraId:m.id})));
+ S.alumnos=S.alumnos.filter(a=>a.maestraId!==m.id).concat(d.alumnos.map(a=>({...migrar(a),maestraId:m.id})));
  S.maestras[m.id]={nombre:m.nombre,grado:m.grado,grupo:m.grupo,enviado:d.enviado,recibido:new Date().toISOString()};
  save();render();toast(`${m.nombre} (${m.grado} ${m.grupo}): ${d.alumnos.length} alumnos actualizados`);
 }
@@ -510,6 +512,7 @@ document.addEventListener('click',e=>{
  else if(d.newev!==undefined)evForm();
  else if(d.editev)evForm(S.eventos.find(x=>x.id===d.editev));
  else if(d.delev){const n=S.alumnos.filter(a=>a.evento===d.delev).length;if(n){toast(`Tiene ${n} alumnos; bórralos o cámbialos de evento primero`);return}confirmar('Se eliminará el evento.',()=>{del('eventos',d.delev);toast('Evento eliminado')})}
+ else if(d.gen){const a=kid(d.gen);const o={...a,sexo:a.sexo==='nina'?'nino':'nina'};put('alumnos',o);detalle(o);toast(`${a.nombre} ahora está en ${o.sexo==='nina'?'Niñas':'Niños'}`)}
  else if(d.abonar)abonoForm(kid(d.abonar));
  else if(d.ver)detalle(kid(d.ver));
  else if(d.editkid)kidForm(kid(d.editkid));
@@ -529,9 +532,87 @@ document.addEventListener('click',e=>{if(e.target.id==='bSend')enviar()});
 $('fMae').addEventListener('input',e=>{S.mae=e.target.value;render()});
 for(const id of['q','fGrado','fEstado'])$(id).addEventListener('input',render);
 
+/* ---------- subir lista de alumnos desde Excel ---------- */
+const NOMBRES_NINO=['luca','joshua','elias','nicolas','jonas','tobias','matias','isaias','josias','zacarias','jeremias','ezequias','andres','tomas'];
+function adivinaSexo(nombre){const p=norm(nombre).split(' ')[0]||'';if(NOMBRES_NINO.includes(p))return'nino';return /a$/.test(p)?'nina':'nino'}
+function leerLista(buf){
+ const wb=XLSX.read(buf,{type:'array'});const ws=wb.Sheets[wb.SheetNames[0]];
+ const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:false}).map(r=>r.map(c=>String(c??'').trim()));
+ let hi=rows.findIndex(r=>r.some(c=>/nombre|alumno/.test(norm(c))));
+ const H=hi>=0?rows[hi].map(norm):[];
+ const col=re=>H.findIndex(h=>re.test(h));
+ let cAl=col(/alumno/),cNom=col(/^nombres?$|^nombre\(s\)$|nombre del alumno|nombre completo|^nombre/);
+ if(cAl>=0&&!/tutor|padre|madre/.test(H[cAl]))cNom=cAl;
+ const cPat=col(/paterno/),cMat=col(/materno/),cApe=cPat<0?col(/apellido/):-1;
+ const cSex=col(/sexo|genero|^h\/m$|^m\/f$|^n\/n$/),cCurp=col(/curp/);
+ const cTut=col(/tutor|padre|madre|mama|papa|responsable|encargad/);
+ const cWa=col(/whats|telefono|tel\b|^tel|celular|movil|contacto|numero/);
+ if(hi<0){hi=-1;cNom=0}
+ const datos=rows.slice(hi+1).filter(r=>r.some(Boolean));
+ const letras=new Set(datos.map(r=>cSex>=0?norm(r[cSex])[0]:'').filter(Boolean));
+ const out=[];
+ for(const r of datos){
+  let nombre=cNom>=0?r[cNom]:'';
+  const ap=[cPat>=0?r[cPat]:'',cMat>=0?r[cMat]:'',cApe>=0?r[cApe]:''].filter(Boolean).join(' ');
+  if(ap&&nombre&&!norm(nombre).includes(norm(ap)))nombre=nombre+' '+ap;else if(!nombre)nombre=ap;
+  nombre=nombre.replace(/\s+/g,' ').trim();if(!nombre||/^(total|nombre|alumno)/.test(norm(nombre)))continue;
+  let sexo='',seguro=true;
+  const v=cSex>=0?norm(r[cSex]):'';
+  if(v){if(/^(nina|f|fem|mujer|chica)/.test(v))sexo='nina';else if(/^(nino|h|hombre|masc|varon|chico)/.test(v))sexo='nino';else if(/^m/.test(v))sexo=letras.has('f')?'nino':'nina'}
+  if(!sexo&&cCurp>=0){const c=String(r[cCurp]).toUpperCase();if(c.length>=11){if(c[10]==='H')sexo='nino';else if(c[10]==='M')sexo='nina'}}
+  if(!sexo){sexo=adivinaSexo(nombre);seguro=false}
+  out.push({nombre,sexo,seguro,tutor:cTut>=0?r[cTut]:'',whatsapp:cWa>=0?r[cWa].replace(/[^\d+ ]/g,'').trim():''});
+ }
+ return out;
+}
+let LISTA=[];
+function vistaLista(){
+ const m=me(),mis=S.eventos.filter(e=>e.maestraId===m.id);
+ const ya=new Set(S.alumnos.filter(a=>a.maestraId===m.id).map(a=>norm(a.nombre)));
+ LISTA.forEach(x=>x.dup=ya.has(norm(x.nombre)));
+ const ord=[...LISTA.keys()].sort((i,j)=>(LISTA[i].sexo==='nina'?0:1)-(LISTA[j].sexo==='nina'?0:1)||LISTA[i].nombre.localeCompare(LISTA[j].nombre,'es'));
+ const nG=LISTA.filter(x=>x.sexo==='nina'&&x.on&&!x.dup).length,nB=LISTA.filter(x=>x.sexo==='nino'&&x.on&&!x.dup).length,rev=LISTA.filter(x=>!x.seguro&&x.on&&!x.dup).length;
+ const fila=i=>{const x=LISTA[i];return `<tr style="${x.dup||!x.on?'opacity:.45':''}"><td><input type="checkbox" data-lon="${i}" ${x.on&&!x.dup?'checked':''} ${x.dup?'disabled':''} aria-label="Incluir" style="width:22px;min-height:22px"></td>
+  <td><b>${esc(x.nombre)}</b>${x.dup?' <span class="chip sin">Ya registrado</span>':''}${!x.seguro&&!x.dup?' <span class="chip anticipo">Revisar</span>':''}<div class="note" style="margin:0">${esc(x.tutor||'')}${x.whatsapp?' · '+esc(x.whatsapp):''}</div></td>
+  <td><button type="button" data-lsx="${i}" style="min-width:76px;background:${x.sexo==='nina'?'var(--girl)':'var(--boy)'};color:#fff">${x.sexo==='nina'?'Niña':'Niño'}</button></td></tr>`};
+ const g=ord.filter(i=>LISTA[i].sexo==='nina'),b=ord.filter(i=>LISTA[i].sexo==='nino');
+ open(`<h3>Lista de alumnos</h3>
+ <p class="note">${LISTA.length} alumnos leídos. Toca <b>Niña/Niño</b> para cambiar el género si viene mal.${rev?` Hay ${rev} marcados “Revisar”: el género se adivinó por el nombre.`:''}</p>
+ ${mis.length?`<label>Inscribir al evento<select id="lEv">${mis.map(e=>`<option value="${esc(e.id)}" ${evKey(e)===S.ev?'selected':''}>${esc(e.nombre)}</option>`).join('')}</select></label>`:'<p class="err">Primero crea un evento con “+ Evento”.</p>'}
+ <table class="hist"><tbody>
+ <tr><th colspan="3" style="color:var(--girl);font-size:18px">Niñas (${g.length})</th></tr>${g.map(fila).join('')||'<tr><td colspan="3">Ninguna</td></tr>'}
+ <tr><th colspan="3" style="color:var(--boy);font-size:18px;padding-top:16px">Niños (${b.length})</th></tr>${b.map(fila).join('')||'<tr><td colspan="3">Ninguno</td></tr>'}
+ </tbody></table>
+ <div class="foot"><button type="button" data-close>Cancelar</button><button class="primary" id="lOk" ${mis.length&&nG+nB?'':'disabled'}>Agregar ${nG+nB} (${pl(nG,'niña','niñas')}, ${pl(nB,'niño','niños')})</button></div>`);
+ const ev=$('lEv');if(ev)ev.onchange=()=>{S.ev=evKey(S.eventos.find(e=>e.id===ev.value))};
+ $('lOk').onclick=()=>{
+  const evId=$('lEv').value,hoy=today();
+  const nuevos=LISTA.filter(x=>x.on&&!x.dup).map(x=>({id:uid(),maestraId:m.id,nombre:x.nombre,sexo:x.sexo,grado:m.grado,grupo:m.grupo,evento:evId,tutor:x.tutor,whatsapp:x.whatsapp,inscripcion:hoy,abonos:[]}));
+  S.alumnos.push(...nuevos);S.ev=evKey(S.eventos.find(e=>e.id===evId));save();close();render();toast(`${nuevos.length} alumnos agregados`);
+ };
+}
+$('bLista').onclick=()=>{
+ if(!S.eventos.some(e=>e.maestraId===me().id)){toast('Primero crea un evento');evForm();return}
+ open(`<h3>Subir lista en Excel</h3>
+ <p>Elige un archivo de Excel (.xlsx, .xls o .csv) con tu lista. La app busca estas columnas:</p>
+ <ul style="margin:8px 0 0;padding-left:20px;line-height:1.7"><li><b>Nombre</b> del alumno (o apellido paterno, materno y nombre por separado)</li><li><b>Sexo</b>: Niña/Niño, F/M, H/M o Mujer/Hombre. También sirve la <b>CURP</b>.</li><li><b>Tutor</b> y <b>WhatsApp</b>, si los tienes</li></ul>
+ <p class="note">Si no hay columna de sexo, la app lo adivina por el nombre y tú lo corriges antes de guardar.</p>
+ <div class="foot"><button type="button" id="lPla" style="margin-right:auto">Descargar plantilla</button><button type="button" data-close>Cancelar</button><button class="primary" id="lSel">Elegir archivo</button></div>`);
+ $('lSel').onclick=()=>$('fLista').click();
+ $('lPla').onclick=()=>{const ws=XLSX.utils.aoa_to_sheet([['Nombre','Sexo','Tutor','WhatsApp'],['Sofía Ramírez López','Niña','Laura López','8112345678'],['Diego Torres Ruiz','Niño','Carlos Torres','8187654321']]);ws['!cols']=[{wch:28},{wch:8},{wch:24},{wch:14}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Alumnos');guardarArchivo(b64(XLSX.write(wb,{bookType:'xlsx',type:'array'})),'Plantilla lista de alumnos.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')};
+};
+$('fLista').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{LISTA=leerLista(await f.arrayBuffer()).map(x=>({...x,on:true}))}catch(err){toast('No se pudo leer ese Excel');return}
+ if(!LISTA.length){toast('No encontré nombres en ese archivo');return}
+ vistaLista();
+};
+$('box').addEventListener('click',e=>{const t=e.target.closest('[data-lsx]');if(t){const x=LISTA[+t.dataset.lsx];x.sexo=x.sexo==='nina'?'nino':'nina';x.seguro=true;const sc=$('box').scrollTop;vistaLista();$('box').scrollTop=sc}});
+$('box').addEventListener('change',e=>{const t=e.target.closest('[data-lon]');if(t){LISTA[+t.dataset.lon].on=t.checked;const sc=$('box').scrollTop;vistaLista();$('box').scrollTop=sc}});
+
 /* ---------- Excel ---------- */
-function filas(lista){return lista.map(a=>{const ab=a.abonos||[],p=pagado(a),c=costo(a),m=maeOf(a);return{'Nombre':a.nombre,'Sexo':a.sexo==='nina'?'Niña':'Niño','Grado':a.grado,'Grupo':a.grupo||'','Maestra':m?m.nombre:'','Evento':evOf(a)?.nombre||'','Fecha de inscripción':fdate(a.inscripcion),'Mamá':a.madre||'','Papá':a.padre||'','WhatsApp':a.whatsapp||'','Cuota':c,'Pagado':p,'Saldo':Math.max(0,c-p),'Estado':ETQ[estado(a)],'Núm. abonos':ab.length,'Fecha primer anticipo':ab[0]?fdate(ab[0].fecha):'','Fecha último abono':ab.length?fdate(ab[ab.length-1].fecha):''}})}
-const exportList=()=>base().sort(sortK);
+function filas(lista){return lista.map(a=>{const ab=a.abonos||[],p=pagado(a),c=costo(a),m=maeOf(a);return{'Nombre':a.nombre,'Sexo':a.sexo==='nina'?'Niña':'Niño','Grado':a.grado,'Grupo':a.grupo||'','Maestra':m?m.nombre:'','Evento':evOf(a)?.nombre||'','Fecha de inscripción':fdate(a.inscripcion),'Tutor':a.tutor||'','WhatsApp':a.whatsapp||'','Cuota':c,'Pagado':p,'Saldo':Math.max(0,c-p),'Estado':ETQ[estado(a)],'Núm. abonos':ab.length,'Fecha primer anticipo':ab[0]?fdate(ab[0].fecha):'','Fecha último abono':ab.length?fdate(ab[ab.length-1].fecha):''}})}
+const exportList=()=>base().sort((x,y)=>(x.sexo==='nina'?0:1)-(y.sexo==='nina'?0:1)||sortK(x,y));
 function hoja(r){const s=XLSX.utils.json_to_sheet(r);s['!cols']=Object.keys(r[0]||{a:1}).map(k=>({wch:Math.max(10,k.length+2)}));return s}
 $('bXls').onclick=()=>{
  const L=exportList();if(!L.length){toast('No hay alumnos para exportar');return}
@@ -539,17 +620,17 @@ $('bXls').onclick=()=>{
  const wb=XLSX.utils.book_new(),sel=eventosVisibles().find(x=>x.k===S.ev);
  const tot=(f)=>{const X=L.filter(f);const e=X.reduce((s,a)=>s+costo(a),0),c=X.reduce((s,a)=>s+Math.min(pagado(a),costo(a)||pagado(a)),0);return[X.length,X.filter(a=>estado(a)==='pagado').length,X.filter(a=>estado(a)==='anticipo').length,X.filter(a=>estado(a)==='sin').length,c,e,e-c]};
  const hd=['Alumnos','Pagaron completo','Con anticipo','Sin pago','Cobrado','Esperado','Falta'];
- const res=[['Evento',sel?sel.nombre:'Todos'],['Generado',fdate(today())],[],['',...hd],['Niños',...tot(a=>a.sexo==='nino')],['Niñas',...tot(a=>a.sexo==='nina')],['Total',...tot(()=>true)]];
+ const res=[['Evento',sel?sel.nombre:'Todos'],['Generado',fdate(today())],[],['',...hd],['Niñas',...tot(a=>a.sexo==='nina')],['Niños',...tot(a=>a.sexo==='nino')],['Total',...tot(()=>true)]];
  const ids=[...new Set(L.map(a=>a.maestraId))];
  if(ids.length){res.push([],['Por maestra'],['Maestra','Grado','Grupo',...hd]);
   for(const id of ids){const m=maeOf({maestraId:id})||{nombre:'Sin maestra',grado:'',grupo:''};res.push([m.nombre,m.grado,m.grupo,...tot(a=>a.maestraId===id)])}}
  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(res),'Resumen');
  const nB=filas(L.filter(a=>a.sexo==='nino')),nG=filas(L.filter(a=>a.sexo==='nina'));
- if(nB.length)XLSX.utils.book_append_sheet(wb,hoja(nB),'Niños');
  if(nG.length)XLSX.utils.book_append_sheet(wb,hoja(nG),'Niñas');
+ if(nB.length)XLSX.utils.book_append_sheet(wb,hoja(nB),'Niños');
  const abs=L.flatMap(a=>(a.abonos||[]).map(x=>({'Fecha':fdate(x.fecha),'_k':x.fecha,'Alumno':a.nombre,'Sexo':a.sexo==='nina'?'Niña':'Niño','Grado':a.grado,'Grupo':a.grupo||'','Maestra':maeOf(a)?.nombre||'','Evento':evOf(a)?.nombre||'','Monto':Number(x.monto),'Nota':x.nota||''}))).sort((p,q)=>String(p._k).localeCompare(q._k)).map(({_k,...r})=>r);
  if(abs.length)XLSX.utils.book_append_sheet(wb,hoja(abs),'Abonos');
- const evs=S.eventos.filter(e=>(!sel||evKey(e)===S.ev)&&(!S.mae||e.maestraId===S.mae)).map(e=>{const m=maeOf({maestraId:e.maestraId});return{'Evento':e.nombre,'Maestra':m?m.nombre:'','Grado':m?m.grado:'','Grupo':m?m.grupo:'','Cuota niño':cuota(e,'nino'),'Cuota niña':cuota(e,'nina'),'Fecha del evento':fdate(e.fecha),'Fecha límite':fdate(e.limite)}});
+ const evs=S.eventos.filter(e=>(!sel||evKey(e)===S.ev)&&(!S.mae||e.maestraId===S.mae)).map(e=>{const m=maeOf({maestraId:e.maestraId});return{'Evento':e.nombre,'Maestra':m?m.nombre:'','Grado':m?m.grado:'','Grupo':m?m.grupo:'','Cuota niña':cuota(e,'nina'),'Cuota niño':cuota(e,'nino'),'Fecha del evento':fdate(e.fecha),'Fecha límite':fdate(e.limite)}});
  if(evs.length)XLSX.utils.book_append_sheet(wb,hoja(evs),'Eventos y cuotas');
  const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});
  const quien=isAdm()?(S.mae?S.maestras[S.mae].nombre:'general'):`${me().grado} ${me().grupo}`;
