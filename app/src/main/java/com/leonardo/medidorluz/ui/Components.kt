@@ -150,18 +150,20 @@ fun DialsPanel(values: List<Float>, directions: List<Boolean>, modifier: Modifie
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(if (directions[0]) "Giro horario" else "Giro antihorario", fontSize = 11.sp, color = Color(0xFF55606E))
-            Text(if (directions[4]) "Giro horario" else "Giro antihorario", fontSize = 11.sp, color = Color(0xFF55606E))
+            Text(if (directions.last()) "Giro horario" else "Giro antihorario", fontSize = 11.sp, color = Color(0xFF55606E))
         }
         Row(Modifier.fillMaxWidth()) {
-            for (i in 0 until DialMath.DIALS) {
+            val n = values.size
+            val labels = DialMath.labelsFor(n)
+            for (i in 0 until n) {
                 MeterDial(
                     value = values[i],
                     clockwise = directions[i],
-                    label = DialMath.labels[i],
+                    label = labels[i],
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = 2.dp),
-                    needleColor = if (i == 2 || i == 4) Color(0xFF2B2F36) else RojoManecilla
+                    needleColor = if ((n - 1 - i) % 2 == 0 && i != 0) Color(0xFF2B2F36) else RojoManecilla
                 )
             }
         }

@@ -80,6 +80,7 @@ fun SectionCard(content: @Composable () -> Unit) {
 fun SimulatorTab(repo: HistoryRepo, onOpenCamera: () -> Unit) {
     val ctx = LocalContext.current
     var reading by rememberSaveable { mutableIntStateOf(42715) }
+    var dials by rememberSaveable { mutableIntStateOf(5) }
     Column(
         Modifier
             .fillMaxSize()
@@ -88,10 +89,25 @@ fun SimulatorTab(repo: HistoryRepo, onOpenCamera: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         SectionCard {
-            DialsPanel(DialMath.valuesFor(reading), DialMath.defaultDirections())
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (n in listOf(4, 5)) {
+                    val onClick = {
+                        dials = n
+                        reading %= DialMath.maxFor(n)
+                    }
+                    if (dials == n) Button(onClick = onClick) { Text("$n manecillas") }
+                    else OutlinedButton(onClick = onClick) { Text("$n manecillas") }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            DialsPanel(DialMath.valuesFor(reading, dials), DialMath.defaultDirections(n = dials))
             Spacer(Modifier.height(14.dp))
-            DigitEditor(DialMath.digitsOf(reading)) { i, delta ->
-                reading = DialMath.changeDigit(reading, i, delta)
+            DigitEditor(DialMath.digitsOf(reading, dials)) { i, delta ->
+                reading = DialMath.changeDigit(reading, i, delta, dials)
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {

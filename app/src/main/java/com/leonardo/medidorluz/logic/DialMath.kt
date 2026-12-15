@@ -13,27 +13,37 @@ object DialMath {
     val multipliers = intArrayOf(10000, 1000, 100, 10, 1)
     val labels = listOf("10,000", "1,000", "100", "10", "1")
 
-    /** true = horario. Por defecto alternan empezando en horario a la izquierda. */
-    fun defaultDirections(invert: Boolean = false): List<Boolean> =
-        List(DIALS) { (it % 2 == 0) != invert }
+    fun multipliersFor(n: Int): IntArray = IntArray(n) { pow10(n - 1 - it) }
+    fun labelsFor(n: Int): List<String> = List(n) { String.format(java.util.Locale.US, "%,d", pow10(n - 1 - it)) }
+    fun maxFor(n: Int): Int = pow10(n)
+    private fun pow10(e: Int): Int { var r = 1; repeat(e) { r *= 10 }; return r }
 
-    fun digitsOf(reading: Int): List<Int> = List(DIALS) { (reading / multipliers[it]) % 10 }
+    /** true = horario. Alternan y la carátula de las unidades (derecha) gira en horario. */
+    fun defaultDirections(invert: Boolean = false, n: Int = DIALS): List<Boolean> =
+        List(n) { ((n - 1 - it) % 2 == 0) != invert }
+
+    fun digitsOf(reading: Int, n: Int = DIALS): List<Int> {
+        val m = multipliersFor(n)
+        return List(n) { (reading / m[it]) % 10 }
+    }
 
     fun fromDigits(d: List<Int>): Int {
         var r = 0
-        for (i in 0 until DIALS) r += d[i] * multipliers[i]
+        for (x in d) r = r * 10 + x
         return r
     }
 
-    fun changeDigit(reading: Int, index: Int, delta: Int): Int {
-        val d = digitsOf(reading).toMutableList()
+    fun changeDigit(reading: Int, index: Int, delta: Int, n: Int = DIALS): Int {
+        val d = digitsOf(reading, n).toMutableList()
         d[index] = (d[index] + delta).mod(10)
         return fromDigits(d)
     }
 
     /** Posición continua (0..10) de cada manecilla, como en un medidor real. */
-    fun valuesFor(reading: Int): List<Float> =
-        List(DIALS) { ((reading.toDouble() / multipliers[it]) % 10.0).toFloat() }
+    fun valuesFor(reading: Int, n: Int = DIALS): List<Float> {
+        val m = multipliersFor(n)
+        return List(n) { ((reading.toDouble() / m[it]) % 10.0).toFloat() }
+    }
 
     /** Ángulo en grados, medido desde las 12 en sentido horario de pantalla. */
     fun valueToAngle(value: Float, clockwise: Boolean): Float =
@@ -49,10 +59,11 @@ object DialMath {
      * si está casi sobre un número, se decide con la carátula de la derecha.
      */
     fun valuesToDigits(values: List<Float>): List<Int> {
-        val digits = IntArray(DIALS)
-        for (i in DIALS - 1 downTo 0) {
+        val n = values.size
+        val digits = IntArray(n)
+        for (i in n - 1 downTo 0) {
             val v = values[i]
-            if (i == DIALS - 1) {
+            if (i == n - 1) {
                 digits[i] = floor(v).toInt().mod(10)
                 continue
             }
