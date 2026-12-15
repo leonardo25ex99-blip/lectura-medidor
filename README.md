@@ -2,6 +2,8 @@
 
 App Android para cobrar cuotas de eventos escolares (posada, graduación, excursión…).
 
+- **Dos roles:** *Maestra* (registra a su grupo) y *Administrador* (junta los archivos de todas las maestras, con PIN).
+- **Cuota distinta para niño y niña** en cada evento.
 - Registro de alumnos separados en **niños** y **niñas**: nombre, grado, grupo, mamá, papá, WhatsApp y fecha de inscripción.
 - **Anticipos/abonos** con su fecha; muestra pagado, saldo y estado (Pagado / Con anticipo / Sin pago).
 - **Comprobante por WhatsApp** con un toque (abre WhatsApp con el mensaje listo).

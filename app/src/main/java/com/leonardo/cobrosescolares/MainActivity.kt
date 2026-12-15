@@ -32,6 +32,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var web: WebView
     private var archivoCallback: ValueCallback<Array<Uri>>? = null
+    private var paginaLista = false
+    private var archivoPendiente: String? = null
 
     private val elegirArchivo =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -63,6 +65,11 @@ class MainActivity : AppCompatActivity() {
             override fun shouldInterceptRequest(
                 view: WebView, request: WebResourceRequest
             ): WebResourceResponse? = loader.shouldInterceptRequest(request.url)
+
+            override fun onPageFinished(view: WebView, url: String) {
+                paginaLista = true
+                entregarPendiente()
+            }
 
             override fun shouldOverrideUrlLoading(
                 view: WebView, request: WebResourceRequest
@@ -102,6 +109,49 @@ class MainActivity : AppCompatActivity() {
 
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
         else web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
+        procesarIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        procesarIntent(intent)
+    }
+
+    /** Lee el archivo que llega desde WhatsApp / Archivos y se lo pasa a la app. */
+    private fun procesarIntent(i: Intent?) {
+        if (i == null) return
+        val uri: Uri? = when (i.action) {
+            Intent.ACTION_VIEW -> i.data
+            Intent.ACTION_SEND -> {
+                @Suppress("DEPRECATION")
+                (i.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
+            }
+            else -> null
+        }
+        val texto: String? = try {
+            when {
+                uri != null -> contentResolver.openInputStream(uri)?.use {
+                    it.readBytes().toString(Charsets.UTF_8)
+                }
+                i.action == Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)
+                else -> null
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "No se pudo leer el archivo", Toast.LENGTH_SHORT).show()
+            null
+        }
+        if (texto.isNullOrBlank()) return
+        i.action = Intent.ACTION_MAIN
+        archivoPendiente = texto
+        entregarPendiente()
+    }
+
+    private fun entregarPendiente() {
+        val t = archivoPendiente ?: return
+        if (!paginaLista) return
+        archivoPendiente = null
+        web.evaluateJavascript("window.recibirArchivo && window.recibirArchivo(${JSONObject.quote(t)})", null)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
