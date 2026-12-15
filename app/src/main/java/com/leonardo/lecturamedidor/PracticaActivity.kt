@@ -76,17 +76,18 @@ class PracticaActivity : AppCompatActivity() {
             ): Boolean {
                 callback?.onReceiveValue(null)
                 callback = cb
-                fotoUri = nuevaFotoUri()
+                val uri = nuevaFotoUri()
+                fotoUri = uri
                 try {
                     if (params.isCaptureEnabled) {
-                        tomarFoto.launch(fotoUri)
+                        tomarFoto.launch(uri)
                     } else {
                         val galeria = Intent(Intent.ACTION_GET_CONTENT).apply {
                             type = "image/*"
                             addCategory(Intent.CATEGORY_OPENABLE)
                         }
                         val camara = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
-                            putExtra(MediaStore.EXTRA_OUTPUT, fotoUri)
+                            putExtra(MediaStore.EXTRA_OUTPUT, uri)
                             addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                         }
                         val chooser = Intent.createChooser(galeria, "Elegir foto del medidor")
